@@ -9,11 +9,11 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from gb_admin.environments import ConfigError
 from gb_admin.repo import ROOT
 
 # The headings of keepachangelog.com, in its order.
 HEADINGS = ("added", "changed", "deprecated", "removed", "fixed", "security")
+FIRST = "1.0.0"
 INTERNAL = "internal"  # nothing a player or operator would notice, so it isn't published
 SMALL = {"fixed", "security"}  # a release with only these raises the last number
 LONGEST = 140
@@ -52,13 +52,15 @@ def notes(root: Path = ROOT) -> tuple[list[Note], list[str]]:
     return found, problems
 
 
-def current(text: str) -> str:
+def current(text: str) -> str | None:
     match = VERSION.search(text)
-    return ".".join(match.groups()) if match else "0.0.0"
+    return ".".join(match.groups()) if match else None
 
 
-def following(version: str, kinds: set[str]) -> str:
-    """Fixes raise the last number. Anything else raises the middle one."""
+def following(version: str | None, kinds: set[str]) -> str:
+    """Fixes raise the last number and anything else the middle one. A person picks the first."""
+    if version is None:
+        return FIRST
     major, minor, patch = map(int, version.split("."))
     return f"{major}.{minor}.{patch + 1}" if kinds <= SMALL else f"{major}.{minor + 1}.0"
 
@@ -80,11 +82,11 @@ def insert(text: str, new: str) -> str:
     return f"{text[:at].rstrip()}\n\n{new}\n{text[at:]}".rstrip() + "\n"
 
 
-def newest(text: str) -> tuple[str, str]:
+def newest(text: str) -> tuple[str, str] | None:
     """The newest version and what its entry says, for the GitHub release."""
     found = list(VERSION.finditer(text))
     if not found:
-        raise ConfigError("CHANGELOG.md has no version yet.")
+        return None
     end = found[1].start() if len(found) > 1 else len(text)
     body = text[found[0].start() : end].split("\n", 1)
-    return current(text), body[1].strip() if len(body) > 1 else ""
+    return ".".join(found[0].groups()), body[1].strip() if len(body) > 1 else ""
