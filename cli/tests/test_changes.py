@@ -140,3 +140,7 @@ def test_a_failing_main_only_takes_its_fix() -> None:
     assert github.why_not(pull(), broken=True, fixes_main=False)
     assert not github.why_not(pull(), broken=True, fixes_main=True)
     assert github.why_not(pull(checks="failed"), broken=True, fixes_main=True)
+
+
+def test_the_longest_note() -> None:
+    assert changelog.LONGEST == 140
