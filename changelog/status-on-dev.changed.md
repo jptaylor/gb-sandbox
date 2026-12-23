@@ -1,0 +1,1 @@
+- `gb-admin status` looks at `dev` unless you pass `--target`

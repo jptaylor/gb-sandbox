@@ -69,8 +69,8 @@ variables, never the file.
 - **A setting's default lives in that file and nowhere else.** An environment lists only what it
   changes.
 - **Secrets are named in the file.** Their values live in `deploy/.env.<name>`, which Git ignores.
-- **Commands act on `local`** unless you pass `--target`. A `protected` environment needs its name
-  typed before a change.
+- **Commands act on `local`** unless you pass `--target`, except `status`, which looks at `dev`. A
+  `protected` environment needs its name typed before a change.
 
 `gb-admin config --target dev` shows every value and where it came from.
 

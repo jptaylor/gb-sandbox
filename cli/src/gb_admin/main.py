@@ -25,7 +25,8 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
     pretty_exceptions_enable=False,  # a traceback could print secrets
-    help="Set up, deploy and run Gradient Bang. Commands act on local unless you pass --target.",
+    help="Set up, deploy and run Gradient Bang. Commands act on local unless you pass --target, "
+    "except status, which looks at dev.",
 )
 account = typer.Typer(no_args_is_help=True, help="Manage player and operator accounts.")
 world = typer.Typer(no_args_is_help=True, help="Create and list game worlds.")
@@ -227,7 +228,7 @@ def doctor(target: Target = "local") -> None:
 
 
 @app.command(rich_help_panel=ENV)
-def status(target: Target = "local") -> None:
+def status(target: Target = "dev") -> None:
     """Show what is running, its version and its health."""
     env = Config().environment(target)
     heading(env, "status")
