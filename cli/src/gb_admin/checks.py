@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from gb_admin.environments import Config, parts_in
 from gb_admin.repo import FOLDERS, GUIDES, ROOT
 
 TITLE = 72
@@ -28,7 +29,7 @@ def guides(commands: dict[str, set[str]], root: Path = ROOT) -> list[str]:
     """Guides may only name files, commands and options that exist."""
     problems: list[str] = []
     skills = [str(p.relative_to(root)) for p in (root / ".agents/skills").glob("*/SKILL.md")]
-    for name in (*GUIDES, "GLOSSARY.md", *skills):
+    for name in (*GUIDES, "GLOSSARY.md", "RULES.md", "REVIEW.md", *skills):
         text = (root / name).read_text()
         for path in re.findall(r"\]\(([^)#:]+)\)", text):
             if not (root / name).parent.joinpath(path).exists():
@@ -62,6 +63,19 @@ def table(root: Path = ROOT) -> list[str]:
         for folder in FOLDERS.values()
         if shown.get(folder.path) != set(folder.uses)
     ]
+
+
+def setting_names(config: Config) -> list[str]:
+    """A setting starts with its reader's name, or GB_ for the world server and shared ones."""
+    problems: list[str] = []
+    for group, settings in (config.data.get("defaults") or {}).items():
+        readers = parts_in(group)
+        alone = len(readers) == 1 and readers[0] != "world"
+        start = f"{readers[0].upper()}_" if alone else "GB_"
+        for name in settings or {}:
+            if not name.startswith(start):
+                problems.append(f"{name} is read by {', '.join(readers)}, so start it with {start}")
+    return problems
 
 
 def note(files: Iterable[str], root: Path = ROOT) -> list[str]:
