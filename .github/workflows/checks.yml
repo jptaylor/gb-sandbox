@@ -44,6 +44,7 @@ jobs:
   publish:
     needs: checks
     if: github.ref == 'refs/heads/main'
+    concurrency: publish # one at a time, so two merges can't both tag a version
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
