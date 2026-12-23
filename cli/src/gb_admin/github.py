@@ -106,8 +106,11 @@ def lock_main() -> str:
         "allow_squash_merge": False,
         "allow_rebase_merge": False,
         "delete_branch_on_merge": True,
+        "merge_commit_title": "PR_TITLE",
+        "merge_commit_message": "BLANK",
     }
-    fields = [part for k, v in settings.items() for part in ("-F", f"{k}={str(v).lower()}")]
+    values = {key: str(v).lower() if isinstance(v, bool) else v for key, v in settings.items()}
+    fields = [part for key, value in values.items() for part in ("-F", f"{key}={value}")]
     run("gh", "api", "-X", "PATCH", "repos/{owner}/{repo}", *fields)
     file = ROOT / ".github" / "ruleset.json"
     name = json.loads(file.read_text())["name"]

@@ -42,8 +42,9 @@ merge, and a release isn't a request to deploy.
    one to three sentences, then what you did about each guide.
 8. **Watch it.** Use your app's pull request watcher if it has one, or run
    `gh pr checks --watch --fail-fast` in the background. On a failure, read
-   `gh run view <run> --log-failed`, fix the cause and push again. After three failed attempts, stop
-   and tell the user what you found.
+   `gh run view <run> --log-failed`, fix the cause and push again. If only the description was wrong,
+   edit it and use `gh run rerun <run> --failed`. After three failed attempts, stop and tell the user
+   what you found.
 
 A failing hook or check means the change isn't finished. Fix what it names. `--no-verify`, skipped
 tests and loosened rules are never the fix.
