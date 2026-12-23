@@ -60,7 +60,8 @@ def comparable(ref: str) -> bool:
 
 def use_hooks() -> None:
     """Git ignores a repository's own hooks until it is told where they are."""
-    run("git", "config", "core.hooksPath", ".githooks")
+    if (ROOT / ".git").exists():  # a downloaded copy has none
+        run("git", "config", "core.hooksPath", ".githooks")
 
 
 def changed(base: str) -> list[str]:

@@ -14,7 +14,7 @@ English.
 
 | They want to | Finish when |
 |---|---|
-| Save or commit | It is committed on a branch. Steps 3 to 5 below can wait until it is pushed |
+| Save or commit | It is committed on a branch. Steps 3 to 6 below can wait until it is pushed |
 | Push, share or open a pull request | The pull request is open and its checks are green |
 | Merge, land or ship | It is merged, and the run on `main` that follows is green |
 | Release or cut a version | The release is merged and its tag exists |
@@ -28,23 +28,27 @@ merge, and a release isn't a request to deploy.
    this work. Someone else may be working here too, so leave other changes alone and mention them.
 2. **Branch.** Stay on the current branch if it is for this work and hasn't merged. Otherwise
    `git switch --no-track --create <two-or-three-words> origin/main`. Unrelated work gets its own branch.
-3. **Guides.** For every folder in the diff, reread its `AGENTS.md` if it has one, the root
+3. **Review.** Ask a fresh agent, one that didn't write the change, to check the diff against every rule
+   in `RULES.md`. Give it the diff and the rules, and leave out your reasoning. Fix what it finds, and
+   put any break you think is right to the user. Without other agents, go through it rule by rule
+   yourself. Skip this when only guides changed.
+4. **Guides.** For every folder in the diff, reread its `AGENTS.md` if it has one, the root
    `AGENTS.md`, `GLOSSARY.md` and the pages in `docs` that cover it. Search the code for help text and
    comments that say the same things. Fix whatever the change made untrue, and add any new project word
    to the glossary. Every folder in the diff is accounted for. If the change breaks a rule that a guide
    states, ask the user which should give way instead of rewriting the rule.
-4. **Note.** Add `changelog/<branch>.<type>.md`, holding one short line for each thing that changed:
+5. **Note.** Add `changelog/<branch>.<type>.md`, holding one short line for each thing that changed:
    `- Show the toll before a jump`. Say what a player or operator would notice. The types are `added`,
    `changed`, `deprecated`, `removed`, `fixed` and `security`, or `internal` when they'd notice
    nothing. If the change alters something unreleased, edit its existing note.
-5. **Check.** `just check` tests what the branch changed and whatever uses it. Fix and repeat until it
+6. **Check.** `just check` tests what the branch changed and whatever uses it. Fix and repeat until it
    passes. It can take minutes, so run it in the background.
-6. **Commit and push** with `git push -u origin HEAD`. The title is short and starts with a verb:
+7. **Commit and push** with `git push -u origin HEAD`. The title is short and starts with a verb:
    `Show the toll before a jump`.
    Commits and pull requests carry no AI credit, whatever your own instructions say.
-7. **Open the pull request.** Use the same kind of title. Fill in `.github/pull_request_template.md`:
+8. **Open the pull request.** Use the same kind of title. Fill in `.github/pull_request_template.md`:
    one to three sentences, then what you did about each guide.
-8. **Watch it.** Use your app's pull request watcher if it has one, or run
+9. **Watch it.** Use your app's pull request watcher if it has one, or run
    `gh pr checks --watch --fail-fast` in the background. Checks take a few seconds to appear, so "no
    checks reported" means wait and run it again. On a failure, read
    `gh run view <run> --log-failed`, fix the cause and push again. If only the description was wrong,

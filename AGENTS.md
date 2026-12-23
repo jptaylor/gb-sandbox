@@ -23,6 +23,9 @@ has its own `AGENTS.md` about its insides. Read that one too before you change t
 
 Operators use `gb-admin`, which has its own private connection to the world server.
 
+The **protocol** has two halves, each with its own version: the world server to everyone, and clients to
+agents. The world server accepts the current version and the one before, so newer agents can follow it.
+
 ## Where everything lives
 
 A **part** deploys on its own. Everything else is code the parts use, or tools for running them.
@@ -49,16 +52,11 @@ A **part** deploys on its own. Everything else is code the parts use, or tools f
 belongs in `packages/`, or in `agents/shared` when only agents need it. `just check` reads the same list
 to decide what to test, from `cli/src/gb_admin/repo.py`.
 
-## Rules that cross parts
+## Rules
 
-- **Game rules live in `server/world`.** Everything else shows what the world server tells it. If a
-  client or agent needs a number, such as combat odds, it asks.
-- **The protocol has two halves, each with its own version:** the world server to everyone, and
-  clients to agents. Adding something optional is compatible. Anything else raises that half's version.
-- **The world server deploys first and rolls back last.** It accepts the current
-  protocol version and the one before, so newer agents can follow it.
-- **State changes only through commands,** for operators too. Use `gb-admin call`, not the database.
-- **Tokens, grants and secrets stay on servers,** out of browser responses and logs.
+**Read `RULES.md` before you write or review code.** It says where values, game logic and helpers
+belong, how settings are named, and what to ask the user about first. Whatever reviews a change uses the
+same rules, through the `git` skill or `REVIEW.md`.
 
 ## Environments
 
@@ -68,6 +66,8 @@ variables, never the file.
 
 - **A setting's default lives in that file and nowhere else.** An environment lists only what it
   changes.
+- **A setting that several parts read is listed once,** under all their names: `voice, text`.
+- **Clients aren't in it.** Each keeps its own `.env`.
 - **Secrets are named in the file.** Their values live in `deploy/.env.<name>`, which Git ignores.
 - **Commands act on `local`** unless you pass `--target`. A `protected` environment needs its name
   typed before a change.
@@ -96,7 +96,7 @@ each recipe passes its options straight through.
 
 Deploying is separate from releasing, and still a stub. Put the versions in
 `deploy/environments.yaml`, then use `plan`, `deploy` and `status`, on `dev` first and then on `prod`.
-`rollback` undoes one part.
+`rollback` undoes one part. The world server deploys first and rolls back last.
 
 The `host` of each part picks a module in `cli/src/gb_admin/hosts/`. Docker, here or over SSH, runs any
 part. Pipecat Cloud runs `voice`, and Vercel runs `task`. Both connect over the internet, so the
@@ -125,6 +125,7 @@ Each fact has one home:
 | File | Holds |
 |---|---|
 | `AGENTS.md` | How the project works and where things live |
+| `RULES.md` | How to build things here, for writing and for reviewing. Add a rule when an agent gets the same thing wrong twice |
 | A part's `AGENTS.md` | Rules and layout that matter only inside that part |
 | `README.md` | The few commands a newcomer needs. It is public, so keep it short |
 | `GLOSSARY.md` | What our words mean, and which to avoid. Use its words in code, docs and prompts |

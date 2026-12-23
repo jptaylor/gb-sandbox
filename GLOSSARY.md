@@ -211,7 +211,8 @@ _Avoid_ are older or looser names for the same thing.
 - **Host**: where a part runs, such as `docker` or `pipecat-cloud`.
 - **Changelog note**: one branch's short lines about what it changed.
 - **Release**: a numbered version of the whole game, made from every change since the last one. Putting it somewhere is a deploy.
-- **Setting**: a value a part reads when it starts.
+- **Setting**: a value a part reads when it starts. It can differ by environment.
+- **Game rule**: a limit, price or chance the world server decides, the same in every environment.
 - **Secret**: a setting that must stay private.
 - **Play token**: proves which player an agent is acting for.
 - **Service token**: proves which of our programs is connecting.

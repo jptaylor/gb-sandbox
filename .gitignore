@@ -1,6 +1,7 @@
 # Secrets. `setup` writes these next to deploy/environments.yaml.
 .env
 .env.*
+!.env.example
 
 .venv/
 __pycache__/

@@ -278,7 +278,8 @@ def check(
         )
     files = repo.changed(base) if known else []
 
-    problems = checks.guides(_commands()) + changelog.notes()[1] + checks.note(files)
+    problems = checks.guides(_commands()) + checks.setting_names(Config())
+    problems += changelog.notes()[1] + checks.note(files)
     if known:
         problems += checks.credit(repo.run("git", "log", "--format=%B", f"{base}..HEAD"))
     if pull:
@@ -286,7 +287,7 @@ def check(
     for text in problems:
         out.print(f"  [red]fix[/] {escape(text)}")
     if not problems:
-        out.print("  [green]ok[/] guides and changelog")
+        out.print("  [green]ok[/] guides, setting names and changelog")
 
     everything = everything or "CHANGELOG.md" in files  # a release gets the full run
     chosen = names or (list(repo.FOLDERS) if everything else repo.affected(files))

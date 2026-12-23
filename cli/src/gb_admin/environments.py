@@ -90,6 +90,11 @@ class _Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
+def parts_in(group: object) -> tuple[str, ...]:
+    """The parts a group of defaults is for: one, several with commas, or every agent."""
+    return AGENTS if group == "agents" else tuple(n.strip() for n in str(group).split(","))
+
+
 def closest(name: object, options: Iterable[str]) -> str:
     match = difflib.get_close_matches(str(name), list(options), n=1)
     return f' Did you mean "{match[0]}"?' if match else ""
@@ -153,11 +158,13 @@ class Config:
         return result
 
     def _defaults(self, problems: list[str]) -> dict[str, dict[str, Scalar]]:
-        """Settings per part, with the ones under `agents` given to every agent."""
+        """Settings per part. A group can name several, such as `voice, text`."""
         result: dict[str, dict[str, Scalar]] = {part: {} for part in PARTS}
         for group, settings in _table(self.data.get("defaults"), "defaults", problems).items():
-            if group not in (*PARTS, "agents"):
-                problems.append(f'defaults: "{group}" isn\'t a part.{closest(group, PARTS)}')
+            readers = parts_in(group)
+            if unknown := [part for part in readers if part not in PARTS]:
+                wrong = unknown[0]
+                problems.append(f'defaults: "{wrong}" isn\'t a part.{closest(wrong, PARTS)}')
                 continue
             for name, value in _table(settings, f"defaults.{group}", problems).items():
                 if name in self.secrets:
@@ -165,7 +172,7 @@ class Config:
                 elif not isinstance(value, (str, int, float, bool)):
                     problems.append(f"defaults.{group}: {name} needs a single value")
                 else:
-                    for part in AGENTS if group == "agents" else (group,):
+                    for part in readers:
                         if name in result[part]:
                             problems.append(f"defaults: {part} gets {name} twice")
                         result[part][name] = value
@@ -180,16 +187,12 @@ class Config:
         problems: list[str] = []
         raw = _table(self.data[name], name, problems)
         for key in raw:
-            if key not in ("host", "protected", "agents", *PARTS):
+            if key not in ("host", "protected", "settings", *PARTS):
                 problems.append(f'"{key}" isn\'t a part or an option.{closest(key, PARTS)}')
         protected = raw.get("protected", False)
         if not isinstance(protected, bool):
             problems.append("protected should be true or false")
-        agents = _table(raw.get("agents"), "agents", problems)
-        for key in agents:
-            if key != "settings":
-                problems.append(f'agents: only "settings" can be shared, not "{key}"')
-        shared = _table(agents.get("settings"), "agents.settings", problems)
+        shared = _table(raw.get("settings"), "settings", problems)
         self._check_shared(name, shared, problems)
 
         parts: dict[str, Part] = {}
@@ -234,8 +237,7 @@ class Config:
                 problems.append(f"{part}: {key} should be text, so put it in quotes")
 
         settings = {key: Value(value, "default") for key, value in self.defaults[part].items()}
-        if part in AGENTS:
-            settings |= {k: Value(v, env) for k, v in shared.items() if k in settings}
+        settings |= {k: Value(v, env) for k, v in shared.items() if k in settings}
         own = _table(section.get("settings"), f"{part}.settings", problems)
         for key, value in own.items():
             if problem := self._setting_problem(env, part, key, value):
@@ -263,13 +265,14 @@ class Config:
         return None
 
     def _check_shared(self, env: str, shared: dict[Any, Any], problems: list[str]) -> None:
-        """A shared setting reaches the agents that have it. At least one of them must."""
+        """An environment's own settings reach every part that has them. At least one must."""
+        known = {name for settings in self.defaults.values() for name in settings}
         for key, value in shared.items():
-            users = [agent for agent in AGENTS if key in self.defaults[agent]]
-            if problem := self._setting_problem(env, users[0] if users else "voice", key, value):
-                problems.append(
-                    f"agents: {problem}".replace("a setting of voice", "an agent setting")
-                )
+            users = [part for part in PARTS if key in self.defaults[part]]
+            if not users and key not in self.secrets:
+                problems.append(f"settings: no part has {key}.{closest(key, known)}")
+            elif problem := self._setting_problem(env, (users or PARTS)[0], key, value):
+                problems.append(f"settings: {problem}")
 
     @staticmethod
     def _check_reachable(parts: dict[str, Part], problems: list[str]) -> None:
@@ -289,7 +292,7 @@ class Config:
             for agent in AGENTS:
                 extra[agent] = {"GB_WORLD_URL": Value(world.url, "world.url")}
         if (api := parts.get("api")) and api.url:
-            extra["api"] = {"WEB_ORIGIN": Value(api.url, "api.url")}
+            extra["api"] = {"API_ORIGIN": Value(api.url, "api.url")}
         return {
             name: replace(part, settings={**extra.get(name, {}), **part.settings})
             for name, part in parts.items()
