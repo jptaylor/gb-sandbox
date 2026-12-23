@@ -84,7 +84,7 @@ release turns the waiting notes into one version for the whole game. Merging nev
 
 | What holds the rules | Where |
 |---|---|
-| Quick rules on every commit and push | `lefthook.yml`, called by `.githooks/` |
+| Quick rules on every commit and push | `lefthook.yml`, called by `.githooks/`. `just setup` or `just check` turns them on in a new clone |
 | The checks, here and on GitHub | `just check`, in `cli/src/gb_admin/checks.py` |
 | When GitHub runs them, and tagging a version | `.github/workflows/checks.yml` |
 | The lock on `main` | `.github/ruleset.json`, applied by `just lock-main` |
