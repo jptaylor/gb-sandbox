@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run the CLI from this checkout without installing anything globally.
+set -eu
+if ! command -v uv >/dev/null 2>&1; then
+    echo 'gb-admin needs uv. Install it from https://docs.astral.sh/uv/ and try again.' >&2
+    exit 1
+fi
+cd "$(dirname "$0")"
+exec uv run --quiet --project cli --locked gb-admin "$@"

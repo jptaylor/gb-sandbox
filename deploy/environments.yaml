@@ -1,0 +1,100 @@
+# Every environment and every setting. Secrets are only named here. Their values live in
+# deploy/.env.<name>, which Git ignores.
+#
+# The addresses and versions under dev and prod are placeholders.
+# The settings are a sample taken from today's code, enough to try the CLI with.
+
+# What each part gets unless an environment below changes it. This is also the list of settings
+# that exist: a name that isn't here is treated as a typo.
+defaults:
+  world:
+    GB_CAREERS: true
+    GB_CREDIT_LIMIT_MODE: enforce
+    GB_RATE_LIMIT: 40/20
+    GB_RESUME_GRACE_MS: 60000
+  api:
+    GB_LOCAL_ADMIN_SESSIONS: false
+    REQUIRE_TLS: true
+  agents: # voice, text and task all get these
+    GB_WORLD_CALL_CAP_SECS: 6.0
+    GB_WORLD_LINK_WAIT_SECS: 2.0
+  voice:
+    TASK_MAX_CORP_RUNS: 3
+    VOICE_LLM_SERVICE_TIER: priority
+  text:
+    TASK_MAX_CORP_RUNS: 3
+  task:
+    TASK_MAX_SECS: 2700
+    TASK_MAX_STEPS: 60
+
+# Each secret, and the parts that need it.
+secrets:
+  generated: # `setup` creates these
+    WORLD_PASSWORD: [world]
+    AUTH_PASSWORD: [api]
+    BETTER_AUTH_SECRET: [api]
+    GB_INTROSPECTION_SECRET: [world, api]
+    GB_GRANT_SECRET: [world]
+    GB_GATEWAY_TOKEN: [world, voice, text]
+    GB_TASK_TOKEN: [world, task]
+    TASK_LAUNCHER_SECRET: [voice, text, task]
+  provided: # you get these from the provider
+    OPENAI_API_KEY: [voice, text, task]
+    DEEPGRAM_API_KEY: [voice]
+
+# ---------------------------------------------------------------- environments
+
+local:
+  host: docker # everything, on this machine, built from this checkout
+  world:
+    url: ws://localhost:7400
+  api:
+    url: http://localhost:3000
+    settings:
+      GB_LOCAL_ADMIN_SESSIONS: true
+      REQUIRE_TLS: false
+
+dev:
+  world:
+    host: ssh
+    address: ops@dev.example.com
+    url: wss://world.dev.example.com
+    version: 0.1.7
+  api:
+    host: ssh
+    address: ops@dev.example.com
+    url: https://dev.example.com
+    version: 0.1.7
+  voice:
+    host: pipecat-cloud
+    version: 0.1.7
+    settings:
+      TASK_MAX_CORP_RUNS: 5
+  text:
+    host: ssh
+    address: ops@dev.example.com
+    version: 0.1.7
+  task:
+    host: vercel
+    version: 0.1.7
+
+prod:
+  protected: true # changes need the name typed out
+  world:
+    host: ssh
+    address: ops@prod.example.com
+    url: wss://world.example.com
+    version: 0.1.7
+    settings:
+      GB_CAREERS: false
+  api:
+    host: ssh
+    address: ops@prod.example.com
+    url: https://example.com
+    version: 0.1.7
+  voice:
+    host: pipecat-cloud
+    version: 0.1.7
+  task:
+    host: vercel
+    version: 0.1.7

@@ -1,0 +1,5 @@
+{
+  "permissions": {
+    "deny": ["Bash(gh pr merge:*)", "Bash(git commit --no-verify:*)", "Bash(git push --no-verify:*)"]
+  }
+}

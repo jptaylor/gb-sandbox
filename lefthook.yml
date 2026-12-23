@@ -1,0 +1,29 @@
+# Quick rules that hold however Git is used. Tests run in `just check` and on GitHub.
+# The files in .githooks/ call this, so nothing needs installing.
+no_auto_install: true
+output: [failure]
+
+pre-commit:
+  piped: true
+  jobs:
+    - name: main takes pull requests, not commits
+      only:
+        - ref: main
+      run: "echo 'You are on main. Start a branch: git switch --create <name>'; exit 1"
+    - name: tidy Python
+      glob: "*.py"
+      run: >-
+        uv run --quiet --project cli --locked ruff check --fix {staged_files} &&
+        uv run --quiet --project cli --locked ruff format --quiet {staged_files}
+      stage_fixed: true
+
+commit-msg:
+  jobs:
+    - name: no AI credit
+      run: ./gb-admin message {1}
+
+pre-push:
+  jobs:
+    - name: main takes pull requests, not pushes
+      use_stdin: true
+      run: "if grep -q ' refs/heads/main '; then echo 'Open a pull request instead of pushing to main.'; exit 1; fi"
