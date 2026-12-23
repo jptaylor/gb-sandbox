@@ -16,7 +16,7 @@ from gb_admin.repo import ROOT
 HEADINGS = ("added", "changed", "deprecated", "removed", "fixed", "security")
 INTERNAL = "internal"  # nothing a player or operator would notice, so it isn't published
 SMALL = {"fixed", "security"}  # a release with only these raises the last number
-LONGEST = 140
+LONGEST = 120
 
 NAME = re.compile(rf"[a-z0-9][a-z0-9-]*\.({'|'.join((*HEADINGS, INTERNAL))})\.md")
 VERSION = re.compile(r"^## \[(\d+)\.(\d+)\.(\d+)\]", re.M)
