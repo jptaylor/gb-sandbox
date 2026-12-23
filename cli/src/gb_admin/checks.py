@@ -65,6 +65,18 @@ def table(root: Path = ROOT) -> list[str]:
     ]
 
 
+def plans(root: Path = ROOT) -> list[str]:
+    """A plan says where it stands, and moves to done/ once every step is ticked."""
+    problems: list[str] = []
+    for path in sorted((root / "plans").glob("*.md")):
+        text = path.read_text()
+        if not re.search(r"^Status: (draft|agreed|building)$", text, re.M):
+            problems.append(f'plans/{path.name} needs "Status: draft", "agreed" or "building"')
+        if "- [x]" in text and "- [ ]" not in text:
+            problems.append(f"plans/{path.name} is finished, so move it to plans/done/")
+    return problems
+
+
 def setting_names(config: Config) -> list[str]:
     """A setting starts with its reader's name, or GB_ for the world server and shared ones."""
     problems: list[str] = []
