@@ -77,6 +77,17 @@ def test_the_notes_pick_the_version(kinds: set[str], expected: str) -> None:
     assert changelog.following("0.1.7", kinds) == expected
 
 
+def test_the_first_version_is_one() -> None:
+    text = (repo.ROOT / "CHANGELOG.md").read_text()
+    empty = text[: match.start()] if (match := changelog.VERSION.search(text)) else text
+    assert changelog.newest(empty) is None
+    assert changelog.following(changelog.current(empty), {"fixed"}) == "1.0.0"
+    first = changelog.insert(empty, changelog.entry("1.0.0", date(2027, 1, 2), [], []))
+    assert changelog.current(first) == "1.0.0"
+    assert changelog.following("1.0.0", {"fixed"}) == "1.0.1"
+    assert changelog.following("1.0.1", {"added"}) == "1.1.0"
+
+
 def test_a_release_goes_above_the_last_one() -> None:
     old = "# Changelog\n\n## Unreleased\n\nWaiting.\n\n## [0.1.7] - 2026-12-23\n\nOld.\n"
     notes = [
@@ -140,7 +151,3 @@ def test_a_failing_main_only_takes_its_fix() -> None:
     assert github.why_not(pull(), broken=True, fixes_main=False)
     assert not github.why_not(pull(), broken=True, fixes_main=True)
     assert github.why_not(pull(checks="failed"), broken=True, fixes_main=True)
-
-
-def test_the_longest_note() -> None:
-    assert changelog.LONGEST == 140

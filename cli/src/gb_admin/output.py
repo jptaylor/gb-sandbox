@@ -1,4 +1,4 @@
-"""Everything the CLI prints, all in one place."""
+"""Everything the CLI prints."""
 
 from collections.abc import Iterable
 

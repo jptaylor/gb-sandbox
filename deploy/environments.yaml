@@ -59,24 +59,24 @@ dev:
     host: ssh
     address: ops@dev.example.com
     url: wss://world.dev.example.com
-    version: 0.1.7
+    version: 1.0.0
   api:
     host: ssh
     address: ops@dev.example.com
     url: https://dev.example.com
-    version: 0.1.7
+    version: 1.0.0
   voice:
     host: pipecat-cloud
-    version: 0.1.7
+    version: 1.0.0
     settings:
       TASK_MAX_CORP_RUNS: 5
   text:
     host: ssh
     address: ops@dev.example.com
-    version: 0.1.7
+    version: 1.0.0
   task:
     host: vercel
-    version: 0.1.7
+    version: 1.0.0
 
 prod:
   protected: true # changes need the name typed out
@@ -84,17 +84,17 @@ prod:
     host: ssh
     address: ops@prod.example.com
     url: wss://world.example.com
-    version: 0.1.7
+    version: 1.0.0
     settings:
       GB_CAREERS: false
   api:
     host: ssh
     address: ops@prod.example.com
     url: https://example.com
-    version: 0.1.7
+    version: 1.0.0
   voice:
     host: pipecat-cloud
-    version: 0.1.7
+    version: 1.0.0
   task:
     host: vercel
-    version: 0.1.7
+    version: 1.0.0

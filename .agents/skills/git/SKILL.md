@@ -71,7 +71,8 @@ one above.
 
 1. `git fetch origin --tags`, then `git switch --detach origin/main`.
 2. `just release --dry-run` shows the version and its changelog. Fixes raise the last number and
-   anything else raises the middle one. Pass `--version` only when the user names one.
+   anything else raises the middle one. The first number, or any exact version, is the user's choice:
+   pass it with `--version`.
 3. `just release` makes the release branch and commit. Push it, open its pull request and merge it as
    above. It runs every test.
 4. Once `main` is green, GitHub tags the version. `gh release view` confirms it.

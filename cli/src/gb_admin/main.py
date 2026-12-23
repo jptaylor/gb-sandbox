@@ -354,10 +354,12 @@ def release(
     text = file.read_text()
     last = changelog.current(text)
     version = number or changelog.following(last, kinds)
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or _order(version) <= _order(last):
-        raise ConfigError(f'"{version}" has to be a version after {last}, such as 1.0.0.')
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or _order(version) <= _order(last or "0.0.0"):
+        raise ConfigError(
+            f'"{version}" has to be a version after {last or "0.0.0"}, such as 2.0.0.'
+        )
 
-    tag = f"v{last}"
+    tag = f"v{last}"  # before the first release there is no tag, so every part counts
     files = repo.changed(tag) if repo.comparable(tag) else []
     changed = repo.affected(files) if files else PARTS
     parts = [part for part in PARTS if part in changed]
@@ -389,7 +391,11 @@ def _order(version: str) -> tuple[int, ...]:
 @app.command(hidden=True)
 def publish() -> None:
     """Tag the newest version if it has no tag yet. GitHub runs this once main is green."""
-    version, notes = changelog.newest((repo.ROOT / "CHANGELOG.md").read_text())
+    newest = changelog.newest((repo.ROOT / "CHANGELOG.md").read_text())
+    if not newest:
+        out.print("  no version to publish yet")
+        return
+    version, notes = newest
     if github.released(version):
         out.print(f"  {version} is already published")
         return
