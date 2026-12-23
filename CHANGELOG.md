@@ -6,6 +6,14 @@ What changed for players and operators, in the style of [Keep a Changelog](https
 
 Waiting in `changelog/`, one small file for each branch. `just release` moves them here.
 
+## [1.0.0] - 2026-12-23
+
+Parts: world, api, voice, text, task
+
+### Changed
+
+- Start the rebuild at version 1.0.0
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
