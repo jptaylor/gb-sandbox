@@ -35,8 +35,9 @@ merge, and a release isn't a request to deploy.
 4. **Guides.** For every folder in the diff, reread its `AGENTS.md` if it has one, the root
    `AGENTS.md`, `GLOSSARY.md` and the pages in `docs` that cover it. Search the code for help text and
    comments that say the same things. Fix whatever the change made untrue, and add any new project word
-   to the glossary. Every folder in the diff is accounted for. If the change breaks a rule that a guide
-   states, ask the user which should give way instead of rewriting the rule.
+   to the glossary. Every folder in the diff is accounted for. If the work has a plan in `plans/`, tick
+   off what this finishes. If the change breaks a rule that a guide states, ask the user which should
+   give way instead of rewriting the rule.
 5. **Note.** Add `changelog/<branch>.<type>.md`, holding one short line for each thing that changed:
    `- Show the toll before a jump`. Say what a player or operator would notice. The types are `added`,
    `changed`, `deprecated`, `removed`, `fixed` and `security`, or `internal` when they'd notice

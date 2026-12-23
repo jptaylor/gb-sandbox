@@ -46,6 +46,15 @@ def test_guides_match_the_repository() -> None:
     assert checks.guides(_commands()) == []
 
 
+def test_plans_say_where_they_stand(tmp_path: Path) -> None:
+    write(tmp_path, "plans/tolls.md", "# Tolls\n\nStatus: building\n\n- [x] One\n- [ ] Two\n")
+    write(tmp_path, "plans/done/old.md", "# Old\n")
+    assert checks.plans(tmp_path) == []
+    write(tmp_path, "plans/vague.md", "# Vague\n")
+    write(tmp_path, "plans/finished.md", "# Finished\n\nStatus: building\n\n- [x] One\n")
+    assert len(checks.plans(tmp_path)) == 2
+
+
 def test_notes_must_be_named_and_short(tmp_path: Path) -> None:
     write(tmp_path, "changelog/toll.added.md", "- Show the toll\n- Show who set it\n")
     write(tmp_path, "changelog/toll.feature.md")

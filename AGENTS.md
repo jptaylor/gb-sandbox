@@ -47,6 +47,7 @@ A **part** deploys on its own. Everything else is code the parts use, or tools f
 | `tests` | Tests that need several parts running. A part's own tests live with it | `sdk` |
 | `docs` | Long reference, such as every world command and agent tool | `protocol` |
 | `design` | Design files | |
+| `plans` | Work that is planned or under way, one short file each | |
 
 **Uses** is the full list of what a folder may import. If you need something from anywhere else, it
 belongs in `packages/`, or in `agents/shared` when only agents need it. `just check` reads the same list
@@ -57,6 +58,12 @@ to decide what to test, from `cli/src/gb_admin/repo.py`.
 **Read `RULES.md` before you write or review code.** It says where values, game logic and helpers
 belong, how settings are named, and what to ask the user about first. Whatever reviews a change uses the
 same rules, through the `git` skill or `REVIEW.md`.
+
+## Plans
+
+**Look in `plans/` before you start a piece of work,** and follow the plan if there is one. The `plans`
+skill, `.agents/skills/plans/SKILL.md`, says how to write, use and finish one. Anything in `plans/done/`
+is history.
 
 ## Environments
 
