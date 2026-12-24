@@ -4,7 +4,9 @@ import json
 import os
 import re
 import subprocess
-from collections.abc import Iterable
+import tempfile
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -13,12 +15,8 @@ from gb_admin.environments import ConfigError
 from gb_admin.repo import MAIN, ROOT, affected, run
 
 DEPTH = "high"
-MINUTES = 15
+MINUTES = 9  # agents often stop a command after ten
 OLDEST = (2, 1, 333)  # the first Claude Code whose reviews follow REVIEW.md
-
-# It only reads, and never secrets. `git diff` could otherwise write a file or print any file here.
-FORBIDDEN = ("Edit", "Write", "NotebookEdit", "Read(**/.env*)", "Bash(*.env*)")
-FORBIDDEN += ("Bash(*--no-index*)", "Bash(*--output*)")
 
 # Claude's own --json-schema option makes the review stop before it reports, so this asks in words.
 PROMPT = """Run the code-review skill with these arguments: DEPTH START..END
@@ -44,38 +42,48 @@ class Finding:
         return f"{self.file}:{self.line}" if self.line else self.file
 
 
-def ask(start: str, end: str) -> list[Finding]:
+def ask(start: str, end: str, root: Path = ROOT) -> list[Finding]:
     """Have Claude review these commits. To use another reviewer, change this function."""
     version = re.findall(r"\d+", run("claude", "--version"))
     if tuple(map(int, version[:3])) < OLDEST:
-        raise ConfigError(
-            "This Claude Code is too old to review by our rules.", hint="Run: claude update"
-        )
+        title = "This Claude Code is too old to review by our rules."
+        raise ConfigError(title, hint="Run: claude update")
     prompt = PROMPT.replace("DEPTH START..END", f"{DEPTH} {start}..{end}")
-    look = "Skill Read Grep Glob " + " ".join(
-        f"Bash(git {name}:*)" for name in ("diff", "log", "show", "blame", "status", "merge-base")
-    )
     command = ["claude", "-p", prompt, "--output-format", "json"]
-    command += ["--permission-mode", "dontAsk", "--allowedTools", look]
-    command += ["--disallowedTools", *FORBIDDEN]
+    # Anything that would need permission is refused, so it can only read the copy it is given.
+    command += ["--permission-mode", "dontAsk", "--allowedTools", "Skill"]
     # Everyone gets the same reviewer, whatever they have added to their own Claude. So the sign-in
     # comes from `claude auth login` or the environment, not from someone's own settings file.
     command += ["--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
-    # Claude's desktop app sets this for its own reviews, which report another way.
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_REPORT_FINDINGS"}
-    try:
-        done = subprocess.run(
-            command,
-            cwd=ROOT,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=MINUTES * 60,
-        )
-    except subprocess.TimeoutExpired:
-        raise ConfigError(f"The review took over {MINUTES} minutes.") from None
+    # Git points a hook at this checkout. Claude's desktop app asks for findings in another form.
+    ours = ("GIT_", "CLAUDE_CODE_REPORT_FINDINGS")
+    env = {name: value for name, value in os.environ.items() if not name.startswith(ours)}
+    with _copy(end, root) as folder:
+        try:
+            done = subprocess.run(
+                command,
+                cwd=folder,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=MINUTES * 60,
+            )
+        except subprocess.TimeoutExpired:
+            raise ConfigError(f"The review took over {MINUTES} minutes.") from None
     return read(done.stdout, done.stderr)
+
+
+@contextmanager
+def _copy(commit: str, root: Path) -> Iterator[Path]:
+    """The commit in a folder of its own, without secrets files or unfinished work."""
+    with tempfile.TemporaryDirectory() as parent:
+        folder = Path(parent) / "review"
+        run("git", "worktree", "add", "--quiet", "--detach", str(folder), commit, cwd=root)
+        try:
+            yield folder
+        finally:
+            run("git", "worktree", "remove", "--force", str(folder), cwd=root)
 
 
 def read(output: str, errors: str = "") -> list[Finding]:

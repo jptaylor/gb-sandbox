@@ -21,6 +21,7 @@ class Repo:
 
     def git(self, *command: str) -> str:
         who = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        who += ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
         done = subprocess.run(
             ["git", *who, *command], cwd=self.root, check=True, capture_output=True, text=True
         )
@@ -88,6 +89,17 @@ def test_guides_alone_are_not_reviewed(here: Repo) -> None:
     assert reviews.files(here.start, guides, here.root) == []
     code = here.commit("code", "cli/b.py")
     assert reviews.files(here.start, code, here.root) == ["RULES.md", "cli/b.py"]
+
+
+def test_the_reviewer_sees_only_what_is_committed(here: Repo) -> None:
+    second = here.commit("second")
+    (here.root / "cli/a.py").write_text("unfinished")
+    (here.root / "secret.env").write_text("KEY=1")
+    with reviews._copy(second, here.root) as folder:
+        assert (folder / "cli/a.py").read_text() == "second"
+        assert not (folder / "secret.env").exists()
+    assert not folder.exists()
+    assert len(here.git("worktree", "list").splitlines()) == 1
 
 
 def test_only_a_finished_review_counts() -> None:

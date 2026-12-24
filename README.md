@@ -18,6 +18,8 @@ You need [Docker](https://docs.docker.com/get-docker/) and [uv](https://docs.ast
 
 ## Work on it
 
+Pushing code runs a review, which needs [Claude Code](https://code.claude.com/docs), signed in.
+
 ```bash
 ./gb watch world   # run one part from source
 ./gb logs voice    # follow one part's logs

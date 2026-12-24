@@ -1,8 +1,7 @@
 # Review instructions
 
 You didn't write this change, and you are the last to read it before it is pushed. Report what you
-confirmed by reading the code, and say what goes wrong. Judge the code as it was committed, with
-`git show <commit>:<path>`, because the folder can hold unfinished work.
+confirmed by reading the code, and say what goes wrong.
 
 **Bugs.** Follow every changed function to whatever calls it and every changed value to whatever reads
 it, including in the other folders that use this one. Look for what breaks there, errors that get lost,
