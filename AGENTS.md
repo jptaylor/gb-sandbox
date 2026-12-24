@@ -6,9 +6,9 @@ the agent turns it into commands, and one server decides what happens.
 This is the main guide: what the parts are, where they live and how they work together. Each part
 has its own `AGENTS.md` about its insides. Read that one too before you change the part.
 
-> **This branch is a sketch.** It describes the layout we are moving to. The part folders hold only
-> stubs, and the working code and its detailed rules are still on `main`. In `gb-admin`, choosing an
-> environment and changing the code both work. Running, deploying and operating the game don't yet.
+> **Early days.** The game is being built here one part at a time. A folder whose own `AGENTS.md` says
+> **Stub** has no code yet. In `gb-admin`, choosing an environment and changing the code both work.
+> Running, deploying and operating the game don't yet.
 
 ## How it works
 

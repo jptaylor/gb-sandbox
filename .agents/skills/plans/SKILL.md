@@ -1,6 +1,6 @@
 ---
 name: plans
-description: How this repository writes, uses and finishes plans. Use when the user wants to plan, design, scope or think through a piece of work, when work will take more than one pull request, and when you pick up, change or finish work that has a plan.
+description: How this repository writes, uses and finishes plans. Use whenever plan mode is on, when the user wants to plan, design, scope or think through a piece of work, when work will take more than one pull request, and when you pick up, change or finish work that has a plan.
 ---
 
 # Plans
@@ -16,6 +16,9 @@ this conversation. Work that fits in one pull request with nothing to decide doe
    one question at a time, each with the answer you recommend. Look up anything the code can tell you.
 3. Save it as `plans/<two-or-three-words>.md`, in the shape below, in a page or less.
 4. Show the user. It becomes `agreed` when they say so, and building starts after that.
+
+**In plan mode** you can't save to `plans/` yet. Grill first, then present the plan in the same shape. The
+user approving it makes it `agreed`, so save it to `plans/` before you write any code.
 
 ```markdown
 # Show tolls before a jump
