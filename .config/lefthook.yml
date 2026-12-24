@@ -31,7 +31,12 @@ check:
     - name: format Python
       run: uv run --locked ruff format --check .
     - name: test Python
-      run: uv run --locked pytest -q
+      run: uv run --locked pytest -q --ignore cli/tests/test_databases.py
+    # Apart, because they're slow. One uses our own Postgres, and the other a provider's.
+    - name: test our Postgres
+      run: uv run --locked pytest -q cli/tests/test_databases.py -k "not provider"
+    - name: test a provider's Postgres
+      run: uv run --locked pytest -q cli/tests/test_databases.py -k provider
     - name: test agents
       run: uv run --locked --project agents pytest -q agents
     - name: test the databases

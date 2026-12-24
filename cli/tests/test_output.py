@@ -1,6 +1,7 @@
 """How things look, where it depends on the terminal."""
 
 import io
+import signal
 
 import pytest
 from rich.console import Console
@@ -65,3 +66,41 @@ def test_an_error_never_passes_on_control_codes(
     output.problem(ConfigError("No", hint="", log=["\x1b[31mred\x1b[0m \x1b[2Jgone"]))
     assert "\x1b[2J" not in screen.getvalue()
     assert "red �[2Jgone" in screen.getvalue()
+
+
+# What Rich is doing when Ctrl+C comes.
+MOMENTS = {
+    "before it's drawn": "show_cursor",
+    "as it's drawn": "print",
+    "as it goes": "clear_live",
+}
+
+
+@pytest.mark.parametrize("moment", MOMENTS)
+def test_ctrl_c_at_a_bad_moment_doesnt_hide_the_next_display(
+    monkeypatch: pytest.MonkeyPatch, moment: str
+) -> None:
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    screen = io.StringIO()
+    console = Console(file=screen, width=60, force_terminal=True)
+    first = output.Display("first", console=console, auto_refresh=False)
+    name = MOMENTS[moment]
+    real = getattr(console, name)
+    calls = 0
+
+    def pressed(*args: object, **kwargs: object) -> object:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            signal.raise_signal(signal.SIGINT)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(console, name, pressed)
+    try:
+        with pytest.raises(KeyboardInterrupt), first:
+            pass
+        with output.Display("second", console=console, auto_refresh=False):
+            assert "second" in screen.getvalue()
+    finally:
+        signal.signal(signal.SIGINT, before)
+    assert screen.getvalue().endswith("\x1b[?25h")  # the cursor is back

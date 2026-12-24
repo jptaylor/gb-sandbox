@@ -30,7 +30,7 @@ To see the tables:
 gb db sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
 ```
 
-`gb` never changes what's in a database for you. The world server keeps the world in memory, so it would miss the
+`gb` never edits what's in a database for you. The world server keeps the world in memory, so it would miss the
 change, then overwrite it.
 
 > [!NOTE] TODO
@@ -52,7 +52,4 @@ gb db reset world
 - It always asks you to type the environment's name, and never runs on `prod`.
 - It checks first that nothing is still connected, and stops if something is.
 - If it's interrupted, a database may be missing. Running it again finishes the job.
-- There's no way back, because it doesn't save a backup.
-
-> [!NOTE] TODO
-> Backups, restoring one, and saving one before a reset.
+- It saves a backup of both first, and stops if that fails. To change your mind, [restore it](/recovery#restore-one).

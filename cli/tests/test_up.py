@@ -206,7 +206,7 @@ def test_a_reset_empties_nothing_that_is_in_use(
     monkeypatch.setattr(compose, "not_ours", lambda *args: [])
     error = gb("db", "reset", "--confirm", "local").exception
     assert isinstance(error, ConfigError)
-    assert "Nothing was deleted" in error.title
+    assert "Nothing was changed" in error.title
     assert dropped == []
     monkeypatch.setattr(compose, "in_use", lambda *args: [])
     assert gb("db", "reset", "world", "--confirm", "local").exit_code == 0
@@ -256,7 +256,7 @@ def test_down_keeps_data(docker: Docker) -> None:
     [
         ("build", "Cannot connect to the Docker daemon at unix:///x", "Docker isn't running"),
         ("build", "failed to connect to the docker API at unix:///x", "Docker isn't running"),
-        ("build", "write /x: no space left on device", "out of disk space"),
+        ("build", "write /x: no space left on device", "A disk is full"),
         ("up", "Bind for 127.0.0.1:5180 failed: port is already allocated", "uses port 5180"),
         ("up", "listen tcp 127.0.0.1:5180: bind: address already in use", "uses port 5180"),
         ("build", "something nobody expected", "Docker couldn't do that"),

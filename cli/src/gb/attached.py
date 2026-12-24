@@ -13,12 +13,11 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext, suppress
 from types import FrameType
 
-from rich.live import Live
 from rich.text import Text
 
 from gb import compose
 from gb.environments import ConfigError
-from gb.output import Steps, mark, out
+from gb.output import Display, Steps, mark, out
 
 COLOURS = ("cyan", "magenta", "green", "yellow", "blue")
 LEAVE = b"d"
@@ -139,7 +138,7 @@ def _show(
             ready.register(logs, selectors.EVENT_READ)
             if keyboard is not None:
                 ready.register(keyboard, selectors.EVENT_READ)
-            footer = Live(keys, console=out, transient=True, auto_refresh=False)
+            footer = Display(keys, console=out, transient=True, auto_refresh=False)
             with footer if keyboard is not None and out.is_terminal else nullcontext():
                 while True:
                     for key, _ in ready.select():

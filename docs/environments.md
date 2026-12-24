@@ -53,8 +53,8 @@ for one part.
 ## Databases
 
 The world server and the API each have a Postgres database. On `local`, `gb` runs Postgres in Docker. Anywhere else it
-can be any Postgres: `gb` only needs its owner's address, in `GB_DB_OWNER_URL`. There are three kinds of login. Of the
-game's databases, all but the owner can connect only to their own part's.
+can be any Postgres from version 17 on: `gb` only needs its owner's address, in `GB_DB_OWNER_URL`. There are three
+kinds of login. Of the game's databases, all but the owner can connect only to their own part's.
 
 | Login | Can | Who has it |
 |---|---|---|

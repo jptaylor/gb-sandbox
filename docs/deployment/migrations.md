@@ -107,3 +107,6 @@ Nothing was changed in that database, and the reason is printed.
 
 On `local`, trying an unfinished migration often leads to the first two. The quickest way out is to
 [start again](/databases#start-again) with `gb db reset`.
+
+On `prod`, `gb db migrate` saves a backup first when something is waiting, and stops if that fails. If a migration
+turns out to be wrong after it's applied, [restore that backup](/recovery#restore-one).

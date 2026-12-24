@@ -31,6 +31,7 @@ export default {
           },
           { text: "Environments", link: "/environments" },
           { text: "Databases", link: "/databases" },
+          { text: "Backups and recovery", link: "/recovery" },
           {
             text: "Deployment (TODO)",
             link: "/deployment",

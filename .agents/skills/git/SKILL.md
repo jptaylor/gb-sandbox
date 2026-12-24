@@ -98,4 +98,5 @@ Several sessions and worktrees can share this repository.
 - Set work aside with a commit on its branch. The stash is shared by every worktree.
 - Rewrite history only on your own branch, before anything is stacked on it, with
   `git push --force-with-lease`.
-- Delete only branches that have merged, and look inside a worktree before you remove it.
+- Delete only branches that have merged, and look inside a worktree before you remove it. `backups/` in one
+  may hold the only copy of a database, and Git doesn't warn about it.
