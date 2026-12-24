@@ -2,7 +2,7 @@
 
 Postgres for an environment's `world` and `api` databases. Read `../AGENTS.md` first.
 
-**Stub.** These steps are the plan. Nobody has run them yet, so correct them as you go.
+Steps 4, 6 and 7 have been run on a real Neon branch. Nobody has run the rest yet, so correct them as you go.
 
 ## What `gb` expects
 
@@ -10,7 +10,7 @@ Postgres for an environment's `world` and `api` databases. Read `../AGENTS.md` f
 - `GB_DB_OWNER_URL` in `deploy/.env.<name>`: the owner's **direct** address, not the pooled one, because migrations and
   backups need a direct connection.
 
-`gb` will make the databases and logins itself, once it can deploy. Don't create them in Neon.
+`gb db migrate` makes the databases and logins. Don't create them in Neon.
 
 ## Set up an environment
 
@@ -34,9 +34,12 @@ password in your conversation.
 
 4. Run `gb setup --target <name>`. It adds the login passwords, and leaves the address alone.
 5. Run `gb env check --target <name>`. It fails until every other secret is filled in too, apart from
-   the agents' keys, which it only warns about. It can't connect yet.
+   the agents' keys, which it only warns about.
+6. Run `gb db status --target <name>`, which connects. It needs only the database secrets.
+7. Ask the user, then run `gb db migrate --target <name>`. It creates the databases, logins and tables.
 
 ## TODO
 
-- Correct these steps once the first environment is set up.
-- Branches for trying out migrations, backups and restores.
+- Correct the other steps once a project is made with them.
+- Branches, which are instant copies: try each migration on a branch of `prod` before `prod` itself, over the direct
+  address. Also backups and restores.

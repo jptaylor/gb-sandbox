@@ -34,6 +34,10 @@ check:
       run: uv run --locked pytest -q
     - name: test agents
       run: uv run --locked --project agents pytest -q agents
+    - name: test the databases
+      run: >-
+        for folder in server/world server/api deploy/postgres; do
+        pnpm --dir $folder install --frozen-lockfile && pnpm --dir $folder check || exit 1; done
     - name: build docs
       run: pnpm --dir docs install --frozen-lockfile && pnpm --dir docs build
     - name: changelog notes

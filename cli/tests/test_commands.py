@@ -33,7 +33,7 @@ def every_secret(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "deploy world --target prod --confirm prod",
         "rollback world --target dev",
         "call admin.server.stats",
-        "db migrate",
+        "up voice",
     ],
 )
 def test_a_stub_never_looks_like_a_success(command: str) -> None:

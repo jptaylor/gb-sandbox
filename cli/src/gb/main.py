@@ -3,21 +3,22 @@
 It is for running the game and its docs. Tools for changing the code are set up in the root
 pyproject.toml.
 
-Choosing and checking an environment work, and so do the docs. Running, deploying and operating the
-game are stubs that say what they would do, then fail.
+Choosing and checking an environment work, and so do the docs and setting up databases.
+Running, deploying and operating the game are stubs that say what they would do, then fail.
 """
 
 import json
 import signal
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from functools import partial
 from typing import Annotated, Literal
 
 import typer
 from rich.table import Table
 
 from gb import attached, checkout, compose, env_files
-from gb.databases import DATABASES, SETTINGS, migrating
+from gb.databases import DATABASES, SETTINGS, migrate_password, migrating, password
 from gb.databases.base import Database
 from gb.environments import OWN, PARTS, Config, ConfigError, Environment, Part, known
 from gb.hosts import HOSTS
@@ -41,7 +42,9 @@ app = typer.Typer(
     help="Set up, deploy and run Gradient Bang. Commands act on local unless you pass --target.",
 )
 environments = typer.Typer(help="List the environments, or look at one. Works today.")
-db = typer.Typer(no_args_is_help=True, help="Migrate, back up, restore or reset the databases.")
+db = typer.Typer(
+    no_args_is_help=True, help="Check, migrate, back up, restore or reset the databases."
+)
 
 RUN = "Run it on this machine"
 ENV = "Look at an environment"
@@ -97,8 +100,8 @@ def ready(config: Config, env: Environment, names: Iterable[str], own: bool = Fa
 
 
 def leave_out(env: Environment, agents: dict[str, list[str]]) -> None:
-    file = env_files.show(env_files.path_for(env.name))
     for name, secrets in agents.items():
+        file = env_files.show(env_files.path_for(env.name))
         mark("needs you", f"{name} is left out. To use it, fill in {', '.join(secrets)} in {file}")
 
 
@@ -146,24 +149,33 @@ def up(
         typer.Option("--attach", "-a", help="Stay here and show the logs. Ctrl+C stops it all."),
     ] = False,
 ) -> None:
-    """Build and start the game and its docs, in the background. Only the docs work today.
+    """Build and start the game and its docs, in the background. Only the docs and the databases
+    work today.
 
     Name parts to start only those. Parts that already run are left alone, and agents without their
     keys are left out."""
     banner()
     known(parts or [], (*PARTS, compose.DOCS))
     wanted = parts or [*PARTS, compose.DOCS]
+    starts: dict[str, Callable[[], bool]] = {}
     if game := [part for part in wanted if part != compose.DOCS]:
-        _up_game(game if parts else [])
-        stub("the game" if compose.DOCS in wanted else "")
+        if stored := _up_game(game if parts else []):
+            starts[compose.POSTGRES] = lambda: _start_databases("local", stored)
+        stub("the game" if starts or compose.DOCS in wanted else "")
         out.print()
     else:
         title("local", "up docs")
+    if compose.DOCS in wanted:
+        starts[compose.DOCS] = _start_docs
+
+    def start() -> bool:
+        return any([begin() for begin in starts.values()])
+
     if attach:
-        attached.run([compose.DOCS], _start_docs)
+        attached.run([*starts], start)
     else:
-        _start_docs()
-        commands([(f"gb logs {compose.DOCS}", "Follow the logs"), ("gb down", "Stop everything")])
+        start()
+        commands([(f"gb logs {' '.join(starts)}", "Follow the logs"), ("gb down", "Stop it all")])
 
 
 def _start_docs() -> bool:
@@ -181,7 +193,33 @@ def _start_docs() -> bool:
     return untouched
 
 
-def _up_game(parts: list[str]) -> None:
+def _start_databases(target: str, names: list[str]) -> bool:
+    """Give each part its database, logins and tables, after starting Postgres if it's ours. Also
+    says whether ours was running already."""
+    config = Config()
+    env = config.environment(target)
+    spec = database(env)
+    secrets = _own_secrets(config, env)
+    owner = spec.owner and spec.owner(secrets)
+    untouched = False
+    first = ["Start Postgres"] if spec.only_here else []
+    with Steps(*first, *(f"Set up the {name} database" for name in names)) as steps:
+        if spec.only_here:
+            with steps.run("Start Postgres") as step:
+                step.note = "waiting until it answers"
+                _, untouched = compose.start(compose.POSTGRES)
+                step.note = "already running" if untouched else "ready"
+        for name in names:
+            with steps.run(f"Set up the {name} database") as step:
+                compose.create_database(name, secrets, owner)
+                login = secrets[migrate_password(name)]
+                address = spec.address(name, migrating(name), login, secrets, True)
+                step.note = compose.migrate(name, address, partial(setattr, step, "note"))
+    return untouched
+
+
+def _up_game(parts: list[str]) -> list[str]:
+    """Say what would start, and return the parts whose databases really can."""
     config = Config()
     env = config.environment("local")
     waiting = {} if parts else env_files.agents_without_keys(env, config.secrets_for("local"))
@@ -190,7 +228,9 @@ def _up_game(parts: list[str]) -> None:
     heading(env, f"up {' '.join(names)}")
     leave_out(env, waiting)
     would([f"build {', '.join(names)} from this checkout"])
-    if stored := [name for name in names if name in SETTINGS]:
+    stored = [name for name in names if name in SETTINGS]
+    here = bool(stored) and database(env).only_here
+    if stored and not here:  # someone else's Postgres, which `gb db migrate` sets up
         would(database(env).create)
         would([f"migrate the {name} database as {migrating(name)}" for name in stored])
     if "api" in names:
@@ -198,14 +238,17 @@ def _up_game(parts: list[str]) -> None:
     would([f"start {', '.join(names)}"])
     if "world" in names:
         would(["create the first world if there isn't one"])
+    return stored if here else []
 
 
 @app.command(rich_help_panel=RUN)
 def down() -> None:
-    """Stop the game and its docs. Data is kept. Only the docs work today."""
+    """Stop the game and its docs. Data is kept. Only the docs and the databases work today."""
     title("local", "down")
-    with Steps("Stop the docs") as steps, steps.run("Stop the docs"):
+    name = "Stop the docs and the databases"
+    with Steps(name) as steps, steps.run(name) as step:
         compose.down()
+        step.note = "data kept"
     stub("the game")
 
 
@@ -358,27 +401,29 @@ def status(target: Target = "local") -> None:
 def logs(
     parts: Annotated[
         list[str] | None,
-        typer.Argument(metavar="[PART]...", help=f"Any of {', '.join(PARTS)}, or docs."),
+        typer.Argument(metavar="[PART]...", help=f"Any of {', '.join(PARTS)}, docs or postgres."),
     ] = None,
     target: Target = "local",
 ) -> None:
-    """Follow the logs, wherever the parts run. Only the docs work today.
+    """Follow the logs, wherever the parts run. Only the docs and Postgres work today.
 
     Ctrl+C stops looking, and leaves everything running."""
-    known(parts or [], (*PARTS, compose.DOCS))
+    known(parts or [], (*PARTS, *compose.SERVICES))
     env = Config().environment(target)
     wanted = parts or [*env.parts, *([compose.DOCS] if target == "local" else [])]
     heading(env, " ".join(["logs", *(parts or [])]))
-    if game := [part for part in wanted if part != compose.DOCS]:
+    services = [name for name in wanted if name in compose.SERVICES]
+    if game := [part for part in wanted if part not in services]:
         for part in env.pick(game):
             would(HOSTS[part.host].logs(part))
-        stub("the game" if compose.DOCS in wanted else "")
+        stub("the game" if services else "")
         out.print()
     if target != "local":
+        names = " and ".join(services)
         raise ConfigError(
-            "The docs run only on local.", hint="Leave out docs, or leave out --target."
+            f"gb runs {names} only on local.", hint=f"Leave out {names}, or leave out --target."
         )
-    attached.follow([compose.DOCS])
+    attached.follow(services)
 
 
 @app.command(rich_help_panel=ENV)
@@ -487,15 +532,53 @@ def call(
     _operate(target, f"call {name}", [f"send {name} to the world server"], confirm_target)
 
 
+@db.command("status")
+def db_status(target: Target = "local") -> None:
+    """Show which migrations each database has had, and which are waiting. Changes nothing, and
+    fails if one it has had was edited. Works today."""
+    config = Config()
+    env = config.environment(target)
+    spec = database(env)
+    secrets = _own_secrets(config, env)
+    owner = spec.owner and spec.owner(secrets)
+    heading(env, "db status")
+    if spec.only_here:
+        found = compose.container(compose.POSTGRES)
+        if not found or not found.healthy:
+            again = compose.SERVICES[compose.POSTGRES]
+            raise ConfigError("Postgres isn't running.", hint=f"Start it with: gb up {again}")
+    for name in SETTINGS:
+        out.print(f"[bold]{name}[/] database")
+        if not compose.has_database(name, owner):
+            create = f"gb up {name}" if spec.only_here else f"gb db migrate --target {target}"
+            mark("needs you", f"not created yet. Create it with: {create}")
+            continue
+        login = secrets[password(name)]  # the running one, because this only reads
+        address = spec.address(name, name, login, secrets, True)
+        try:
+            listed = compose.list_migrations(name, address)
+        except ConfigError as error:
+            if any("password authentication failed" in line for line in error.log):
+                file = env_files.show(env_files.path_for(target))
+                error.title = f"The {name} database has other passwords than {file}."
+                error.hint = f"Give it the ones in that file with: gb db migrate --target {target}"
+            raise
+        for line in listed:
+            mark("done" if line.startswith("applied") else "waiting", line)
+
+
 @db.command("migrate")
 def db_migrate(
     target: Target = "local",
     confirm_target: Confirm = None,
 ) -> None:
-    """Apply new migrations. Deploying the world or API does this too."""
-    logins = " and ".join(migrating(part) for part in SETTINGS)
-    steps = [*_database(target).create, f"apply new migrations to both databases as {logins}"]
-    _operate(target, "db migrate", steps, confirm_target, own=True)
+    """Create any missing databases and logins, and apply new migrations. `gb up` does this too,
+    and so will deploying the world or API. Works today."""
+    env = Config().environment(target)
+    database(env)  # before asking anything
+    confirm(env, "migrate the databases", confirm_target)
+    heading(env, "db migrate")
+    _start_databases(target, list(SETTINGS))
 
 
 @db.command("backup")
@@ -532,6 +615,15 @@ def db_reset(
     steps = ["stop everything", "delete both databases", *_database(target).create]
     steps.append("migrate and create the first world")
     _operate(target, "db reset", steps, confirm_target, destructive=True, own=True)
+
+
+def _own_secrets(config: Config, env: Environment) -> dict[str, str]:
+    """Only the ones `gb` needs to reach the databases."""
+    secrets = env_files.load(env.name, [], config.secrets_for(env.name), own=True)
+    if owner := database(env).owner:
+        with env_files.checking_the_address(env):
+            owner(secrets)
+    return secrets
 
 
 def _database(target: str) -> Database:
