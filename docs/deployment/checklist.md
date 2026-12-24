@@ -6,8 +6,8 @@ do the same with `--target prod`.
 It stops before the agents, so nobody can play yet at the end of it.
 
 > [!WARNING] Not all of this works yet
-> You can do steps 1 to 3 today, apart from the TODOs, but nobody has tried the vendor guides yet. In step 4, `gb` only
-> prints what it would do and then fails, and there are no parts to deploy yet.
+> You can do steps 1 to 3 today, apart from the TODOs, but only the database steps of the Neon guide have
+> been tried. In step 4, `gb` only prints what it would do and then fails, and there are no parts to deploy yet.
 
 ## 1. Get what you need
 
