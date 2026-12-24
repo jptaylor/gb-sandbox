@@ -3,9 +3,6 @@
 A migration is a file of SQL that changes a database's structure, such as adding a column. Every environment gets the
 same files in the same order, so `local`, `dev` and `prod` end up the same.
 
-> [!WARNING] Only on your machine so far
-> `gb` can't migrate `dev` or `prod` yet.
-
 ## How they work
 
 Each part owns its database, so each keeps its own tables and migrations. The world's are in `server/world`, and the
@@ -53,7 +50,7 @@ Some cases need more care:
   the data. Check that the SQL says `RENAME`. It only asks in a real terminal, so a coding agent has to start one from a
   script to answer.
 - **Something Drizzle can't describe,** or a change to the data itself. `pnpm generate --custom --name <what>` starts an
-  empty file for you to write. Leave out `COMMIT`, because each file already runs in a transaction.
+  empty file for you to write. Each file already runs in a transaction, so leave out `COMMIT` and savepoints.
 - **Two branches each added one.** Git shows a conflict in `migrations/meta/`. Keep the other branch's files, delete
   yours, and generate it again.
 
@@ -67,6 +64,15 @@ If you forget to generate one, the checks fail.
 gb db migrate
 ```
 
+For another environment, name it. `prod` also asks you to type its name:
+
+```bash
+gb db migrate --target prod
+```
+
+It uses the files in your checkout, so be on the version that will run there. Both ways create any database or login
+that's missing.
+
 > [!NOTE] TODO
 > Deploying will apply them before the new version starts, on `dev` first and then `prod`. This will also cover trying
 > one on a copy of `prod`, and going back.
@@ -77,7 +83,7 @@ gb db migrate
 gb db status
 ```
 
-This changes nothing. It lists each migration as `applied` or `waiting`:
+This changes nothing. Add `--target prod` to check `prod`. It lists each migration as `applied` or `waiting`:
 
 ```text
 world database

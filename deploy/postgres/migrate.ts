@@ -8,7 +8,7 @@ import { migrate, status } from "./migrations.ts";
 const address = process.env.GB_MIGRATE_URL;
 if (!address) throw new Error("GB_MIGRATE_URL isn't set.");
 const folder = join(import.meta.dirname, "migrations");
-const sql = postgres(address, { max: 1 });
+const sql = postgres(address, { max: 1, onnotice: ({ message }) => console.error(message) });
 try {
   if (process.argv[2] === "status") {
     const { applied, pending } = await status(sql, folder);

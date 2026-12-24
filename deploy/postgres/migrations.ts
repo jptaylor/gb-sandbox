@@ -40,10 +40,13 @@ export async function migrate(sql: Sql, folder: string): Promise<string[]> {
     }
     const pending = await waiting(tx, files);
     for (const { name, body, checksum } of pending) {
-      if (/^\s*(commit|rollback)\b/im.test(body)) {
-        throw new Error(`${name} ends the transaction itself, so a failure would leave half of it.`);
+      // Run from inside a block, because there Postgres refuses to end the transaction halfway.
+      await tx`SELECT set_config('gb.migration', ${body}, true)`;
+      try {
+        await tx`DO $$ BEGIN EXECUTE current_setting('gb.migration'); END $$`;
+      } catch (error) {
+        throw new Error(`${name}: ${error instanceof Error ? error.message : error}`);
       }
-      await tx.unsafe(body);
       await tx`INSERT INTO schema_migrations (name, checksum) VALUES (${name}, ${checksum})`;
     }
     return names(pending);

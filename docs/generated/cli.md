@@ -300,7 +300,7 @@ $ gb db [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `status`: Show which migrations each database has...
-* `migrate`: Apply new migrations.
+* `migrate`: Create any missing databases and logins,...
 * `backup`: Save a copy of both databases.
 * `restore`: Replace both databases with a backup.
 * `reset`: Delete all data and start again.
@@ -308,7 +308,7 @@ $ gb db [OPTIONS] COMMAND [ARGS]...
 ### `gb db status`
 
 Show which migrations each database has had, and which are waiting. Changes nothing, and
-fails if one it has had was edited. Only local works today.
+fails if one it has had was edited. Works today.
 
 **Usage**:
 
@@ -323,8 +323,8 @@ $ gb db status [OPTIONS]
 
 ### `gb db migrate`
 
-Apply new migrations. `gb up` does this too, and so will deploying the world or API. Only
-local works today.
+Create any missing databases and logins, and apply new migrations. `gb up` does this too,
+and so will deploying the world or API. Works today.
 
 **Usage**:
 

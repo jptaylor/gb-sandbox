@@ -135,11 +135,23 @@ test("status says what is applied and what is waiting, and changes nothing", asy
   await assert.rejects(status(sql, folder), /changed after it was applied/);
 });
 
-test("a migration that ends the transaction itself is refused", async () => {
-  const body = "CREATE TABLE two (id int);\nCOMMIT;\nSELECT nonsense;";
+for (const end of ["COMMIT", "/* x */ commit", "END", "ROLLBACK", "ABORT"]) {
+  test(`a migration that ends the transaction with ${end} leaves nothing behind`, async () => {
+    const body = `CREATE TABLE two (id int); ${end}; SELECT nonsense;`;
+    await writeFile(join(folder, "0002_two.sql"), body);
+    await assert.rejects(migrate(sql, folder), /^Error: 0002_two.sql: .*transaction/);
+    assert.deepEqual(await tables(), []);
+  });
+}
+
+test("a migration can hold a function, and a column with an awkward name", async () => {
+  const body = `CREATE TABLE two (
+    id int,
+    commit text
+  );
+  CREATE FUNCTION f() RETURNS int LANGUAGE plpgsql AS $$ BEGIN RETURN 1; END $$;`;
   await writeFile(join(folder, "0002_two.sql"), body);
-  await assert.rejects(migrate(sql, folder), /0002_two.sql ends the transaction itself/);
-  assert.deepEqual(await tables(), []);
+  assert.ok((await migrate(sql, folder)).includes("0002_two.sql"));
 });
 
 test("the running login can read what was applied, but not rewrite it", async () => {

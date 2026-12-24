@@ -4,8 +4,8 @@ A multiplayer space trading game you play by talking to an AI agent. The player 
 agent turns it into commands, and one server decides what happens.
 
 > **Early days.** Parts are built one at a time. A folder whose `AGENTS.md` says **Stub** has no real code yet. In
-> `gb`, choosing and checking an environment work, and so do the docs and the databases on `local`. Running, deploying
-> and operating the game don't yet.
+> `gb`, choosing and checking an environment work, and so do the docs and setting up databases. Running, deploying and
+> operating the game don't yet.
 
 ## What to open, and when
 

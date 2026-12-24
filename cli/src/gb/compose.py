@@ -7,6 +7,7 @@ import subprocess
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from uuid import uuid4
 
 from gb.databases import migrate_password, password
 from gb.environments import ROOT, ConfigError
@@ -74,7 +75,10 @@ def start(service: str) -> tuple[Container, bool]:
     return after, bool(before and before.healthy and before.id == after.id)
 
 
-def create_database(part: str, secrets: Mapping[str, str]) -> None:
+type Owner = Mapping[str, str] | None  # how psql signs in, or None for our own Postgres
+
+
+def create_database(part: str, secrets: Mapping[str, str], owner: Owner = None) -> None:
     """Create a part's database and its two logins, or give existing ones today's passwords."""
     given = {
         "part": part,
@@ -84,17 +88,16 @@ def create_database(part: str, secrets: Mapping[str, str]) -> None:
     # Sent as input, because other programs on this machine can read a command's arguments.
     script = "".join(f"\\set {name} {_quoted(value)}\n" for name, value in given.items())
     try:
-        _psql("--quiet", send=script + DATABASE.read_text())
+        _psql(owner, "--quiet", send=script + DATABASE.read_text())
     except ConfigError as error:
         if error.log:
             error.title = f"The {part} database couldn't be created."
-            error.hint = "Fix what Postgres says is wrong, then run this again."
         raise
 
 
-def has_database(part: str) -> bool:
+def has_database(part: str, owner: Owner = None) -> bool:
     ask = f"SELECT 1 FROM pg_database WHERE datname = '{part}'"
-    return bool(_psql("--tuples-only", "--command", ask))
+    return bool(_psql(owner, "--tuples-only", "--command", ask))
 
 
 def migrate(part: str, address: str, said: Callable[[str], None]) -> str:
@@ -111,21 +114,46 @@ def list_migrations(part: str, address: str) -> list[str]:
 def _migrations(part: str, address: str, said: Callable[[str], None], *command: str) -> str:
     service = f"{part}-migrate"
     build(service, said)
-    # Without Compose's own progress, all that's left is what the migrations say.
-    env = {"GB_MIGRATE_URL": address, "COMPOSE_PROGRESS": "quiet"}
     try:
-        return _read("run", "--rm", service, *command, env=env)
+        return _once(service, *command, env={"GB_MIGRATE_URL": address})
     except ConfigError as error:
         if error.log:
             error.title = f"The {part} database's migrations stopped."
             error.hint = "See docs/deployment/migrations.md, under When one is refused or fails."
+            if any("password authentication failed" in line for line in error.log):
+                error.title = f"The {part} database has other passwords than deploy/.env.<name>."
+                error.hint = "Give it the ones in that file with: gb db migrate"
         raise
 
 
-def _psql(*args: str, send: str | None = None) -> str:
-    """Run SQL as the owner, who needs no password from inside the container."""
-    psql = ("psql", "--username", "postgres", "--no-psqlrc", *args)
-    return _read("exec", "--no-TTY", POSTGRES, *psql, send=send)
+def _once(service: str, *command: str, env: Mapping[str, str], send: str | None = None) -> str:
+    """Run a service that does one thing and stops, and return only what it says itself."""
+    name = f"gb-{service}-{uuid4().hex[:8]}"
+    env = {**env, "COMPOSE_PROGRESS": "quiet"}
+    try:
+        return _read(
+            "run", "--rm", "--no-TTY", "--name", name, service, *command, send=send, env=env
+        )
+    except ConfigError:
+        raise
+    except BaseException:  # ending Compose leaves the container working, so end that too
+        remove = ["docker", "rm", "--force", name]
+        subprocess.run(remove, capture_output=True, start_new_session=True)
+        raise
+
+
+def _psql(owner: Owner, *args: str, send: str | None = None) -> str:
+    """Run SQL as the owner, who needs no password from inside our own container."""
+    try:
+        if owner is None:
+            psql = ("psql", "--username", "postgres", "--no-psqlrc", *args)
+            return _read("exec", "--no-TTY", POSTGRES, *psql, send=send)
+        return _once("owner", "psql", "--no-psqlrc", *args, send=send, env=owner)
+    except ConfigError as error:
+        if error.log:
+            error.title = "Postgres refused, or couldn't be reached."
+            error.hint = "Fix what it says is wrong, then run this again."
+        raise
 
 
 def _quoted(value: str) -> str:

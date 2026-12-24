@@ -3,7 +3,7 @@
 It is for running the game and its docs. Tools for changing the code are set up in the root
 pyproject.toml.
 
-Choosing and checking an environment work, and so do the docs and the databases on this machine.
+Choosing and checking an environment work, and so do the docs and setting up databases.
 Running, deploying and operating the game are stubs that say what they would do, then fail.
 """
 
@@ -187,21 +187,26 @@ def _start_docs() -> bool:
 
 
 def _start_databases(target: str, names: list[str]) -> bool:
-    """Start Postgres, and give each part its database, logins and tables. Also says whether
-    Postgres was running already."""
+    """Give each part its database, logins and tables, after starting Postgres if it's ours. Also
+    says whether ours was running already."""
     config = Config()
     env = config.environment(target)
+    spec = database(env)
     secrets = _own_secrets(config, env)
-    with Steps("Start Postgres", *(f"Set up the {name} database" for name in names)) as steps:
-        with steps.run("Start Postgres") as step:
-            step.note = "waiting until it answers"
-            _, untouched = compose.start(compose.POSTGRES)
-            step.note = "already running" if untouched else "ready"
+    owner = spec.owner and spec.owner(secrets)
+    untouched = False
+    first = ["Start Postgres"] if spec.only_here else []
+    with Steps(*first, *(f"Set up the {name} database" for name in names)) as steps:
+        if spec.only_here:
+            with steps.run("Start Postgres") as step:
+                step.note = "waiting until it answers"
+                _, untouched = compose.start(compose.POSTGRES)
+                step.note = "already running" if untouched else "ready"
         for name in names:
             with steps.run(f"Set up the {name} database") as step:
-                compose.create_database(name, secrets)
+                compose.create_database(name, secrets, owner)
                 login = secrets[migrate_password(name)]
-                address = database(env).address(name, migrating(name), login, secrets, True)
+                address = spec.address(name, migrating(name), login, secrets, True)
                 step.note = compose.migrate(name, address, partial(setattr, step, "note"))
     return untouched
 
@@ -216,7 +221,7 @@ def _up_game(parts: list[str]) -> list[str]:
     would([f"build {', '.join(names)} from this checkout"])
     stored = [name for name in names if name in SETTINGS]
     here = bool(stored) and database(env).only_here
-    if stored and not here:  # someone else's Postgres, which gb can't set up yet
+    if stored and not here:  # someone else's Postgres, which `gb db migrate` sets up
         would(database(env).create)
         would([f"migrate the {name} database as {migrating(name)}" for name in stored])
     if "api" in names:
@@ -515,25 +520,23 @@ def call(
 @db.command("status")
 def db_status(target: Target = "local") -> None:
     """Show which migrations each database has had, and which are waiting. Changes nothing, and
-    fails if one it has had was edited. Only local works today."""
+    fails if one it has had was edited. Works today."""
     config = Config()
     env = config.environment(target)
     spec = database(env)
-    if not spec.only_here:
-        steps = [f"list the migrations of the {' and '.join(SETTINGS)} databases"]
-        _operate(target, "db status", steps, reads=True, own=True)
     secrets = _own_secrets(config, env)
+    owner = spec.owner and spec.owner(secrets)
     heading(env, "db status")
-    found = compose.container(compose.POSTGRES)
-    if not found or not found.healthy:
-        raise ConfigError(
-            "Postgres isn't running.",
-            hint=f"Start it with: gb up {compose.SERVICES[compose.POSTGRES]}",
-        )
+    if spec.only_here:
+        found = compose.container(compose.POSTGRES)
+        if not found or not found.healthy:
+            again = compose.SERVICES[compose.POSTGRES]
+            raise ConfigError("Postgres isn't running.", hint=f"Start it with: gb up {again}")
     for name in SETTINGS:
         out.print(f"[bold]{name}[/] database")
-        if not compose.has_database(name):
-            mark("needs you", f"not created yet. Create it with: gb up {name}")
+        if not compose.has_database(name, owner):
+            create = f"gb up {name}" if spec.only_here else f"gb db migrate --target {target}"
+            mark("needs you", f"not created yet. Create it with: {create}")
             continue
         login = secrets[password(name)]  # the running one, because this only reads
         address = spec.address(name, name, login, secrets, True)
@@ -546,17 +549,13 @@ def db_migrate(
     target: Target = "local",
     confirm_target: Confirm = None,
 ) -> None:
-    """Apply new migrations. `gb up` does this too, and so will deploying the world or API. Only
-    local works today."""
-    if _database(target).only_here:
-        env = Config().environment(target)
-        confirm(env, "migrate the databases", confirm_target)
-        heading(env, "db migrate")
-        _start_databases(target, list(SETTINGS))
-        return
-    logins = " and ".join(migrating(part) for part in SETTINGS)
-    steps = [*_database(target).create, f"apply new migrations to both databases as {logins}"]
-    _operate(target, "db migrate", steps, confirm_target, own=True)
+    """Create any missing databases and logins, and apply new migrations. `gb up` does this too,
+    and so will deploying the world or API. Works today."""
+    env = Config().environment(target)
+    database(env)  # before asking anything
+    confirm(env, "migrate the databases", confirm_target)
+    heading(env, "db migrate")
+    _start_databases(target, list(SETTINGS))
 
 
 @db.command("backup")
@@ -597,7 +596,11 @@ def db_reset(
 
 def _own_secrets(config: Config, env: Environment) -> dict[str, str]:
     """Only the ones `gb` needs to reach the databases."""
-    return env_files.load(env.name, [], config.secrets_for(env.name), own=True)
+    secrets = env_files.load(env.name, [], config.secrets_for(env.name), own=True)
+    if owner := database(env).owner:
+        with env_files.checking_the_address(env):
+            owner(secrets)
+    return secrets
 
 
 def _database(target: str) -> Database:

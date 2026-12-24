@@ -4,7 +4,8 @@ manager later means replacing this module and nothing more."""
 import os
 import re
 import secrets
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 
 from gb.databases import DATABASES, SETTINGS, password
@@ -101,15 +102,21 @@ def variables(env: Environment, part: Part, values: Mapping[str, str]) -> dict[s
     if part.name in SETTINGS and env.database:
         inside = env.from_source != part.name
         secret = values[password(part.name)]
-        try:
-            address = DATABASES[env.database].address
+        address = DATABASES[env.database].address
+        with checking_the_address(env):
             result[SETTINGS[part.name]] = address(part.name, part.name, secret, values, inside)
-        except ValueError:  # its message could hold part of the address, so leave it out
-            raise ConfigError(
-                f"GB_DB_OWNER_URL in {show(path_for(env.name))} isn't a Postgres address.",
-                hint="It should look like postgresql://name:password@host/database.",
-            ) from None
     return result
+
+
+@contextmanager
+def checking_the_address(env: Environment) -> Iterator[None]:
+    try:
+        yield
+    except ValueError:  # its message could hold part of the address, so leave it out
+        raise ConfigError(
+            f"GB_DB_OWNER_URL in {show(path_for(env.name))} isn't a Postgres address.",
+            hint="It should look like postgresql://name:password@host/database.",
+        ) from None
 
 
 def create(env: str, known: Mapping[str, Secret]) -> tuple[list[str], list[str]]:

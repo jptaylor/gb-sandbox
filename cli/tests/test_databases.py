@@ -22,13 +22,18 @@ SECRETS = {
 }
 
 
+WORLD = SECRETS[password("world")]
+
+
 def docker(*args: str, send: str | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["docker", *args], input=send, text=True, capture_output=True)
 
 
-@pytest.fixture(scope="module")
-def postgres() -> Iterator[str]:
-    """A throwaway Postgres with both databases, set up twice because `gb up` runs every time."""
+@pytest.fixture(scope="module", params=["our own", "a provider's"])
+def postgres(request: pytest.FixtureRequest) -> Iterator[str]:
+    """A throwaway Postgres with both databases, set up twice because `gb up` runs every time. A
+    provider's owner can create databases and logins, but isn't a superuser."""
+    owner = None if request.param == "our own" else {"PGUSER": "owner", "PGDATABASE": "start"}
     image = compose._read("config", "--images", "postgres")
     options = ("--env", "POSTGRES_PASSWORD_FILE=/proc/sys/kernel/random/uuid")
     storage = ("--tmpfs", "/var/lib/postgresql")
@@ -36,7 +41,8 @@ def postgres() -> Iterator[str]:
 
     def inside(*args: str, send: str = "", **kwargs: Any) -> str:
         psql = args[args.index("psql") :]
-        done = docker("exec", "--interactive", container, *psql, send=send)
+        env = [f"--env={name}={value}" for name, value in (owner or {}).items()]
+        done = docker("exec", "--interactive", *env, container, *psql, send=send)
         assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
         return done.stdout
 
@@ -46,10 +52,14 @@ def postgres() -> Iterator[str]:
         while docker(*ready).returncode:
             assert time.monotonic() < deadline, docker("logs", container).stderr
             time.sleep(0.1)
+        if owner:
+            create = ("CREATE ROLE owner LOGIN CREATEDB CREATEROLE", "CREATE DATABASE start")
+            commands = [word for sql in create for word in ("--command", sql)]
+            docker("exec", container, "psql", "--username", "postgres", *commands)
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(compose, "_read", inside)
             for part in (*SETTINGS, *SETTINGS):
-                compose.create_database(part, SECRETS)
+                compose.create_database(part, SECRETS, owner)
         yield container
     finally:
         docker("stop", "--time", "0", container)
@@ -84,9 +94,18 @@ def test_a_running_part_uses_tables_but_never_changes_them(postgres: str, part: 
 @pytest.mark.parametrize("part", SETTINGS)
 def test_a_login_opens_only_its_own_database(postgres: str, part: str) -> None:
     for login, secret in ((part, password(part)), (f"{part}_migrate", migrate_password(part))):
-        for database in ("postgres", "template1", *SETTINGS):
+        for database in SETTINGS:
             answer = ask(postgres, login, database, "SELECT 1", SECRETS[secret])
             assert answer == "1" if database == part else "permission denied" in answer
+
+
+def test_our_own_postgres_keeps_logins_out_of_its_other_databases(postgres: str) -> None:
+    """A provider's are its own, so `gb` can't close them."""
+    count = "SELECT count(*) FROM pg_roles WHERE rolname = 'owner'"
+    theirs = ask(postgres, "world", "world", count, WORLD) == "1"
+    for database in ("postgres", "template1"):
+        answer = ask(postgres, "world", database, "SELECT 1", WORLD)
+        assert answer == "1" if theirs else "permission denied" in answer
 
 
 def test_a_wrong_password_is_refused(postgres: str) -> None:
@@ -100,7 +119,7 @@ def running(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, str]]:
 
     def read(*args: str, env: dict[str, str] | None = None, **kwargs: object) -> str:
         if args[0] == "run":
-            runs.append((args[2], args[-1], (env or {})["GB_MIGRATE_URL"]))
+            runs.append((args[args.index("--name") + 2], args[-1], (env or {})["GB_MIGRATE_URL"]))
         return "applied  0000_init.sql"
 
     def load(name: str, parts: list[object], *args: object, own: bool) -> dict[str, str]:
@@ -129,7 +148,7 @@ def test_status_carries_on_past_a_missing_database(
     running: list[tuple[str, str, str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`gb up world` creates only the world's."""
-    monkeypatch.setattr(compose, "has_database", lambda part: part == "world")
+    monkeypatch.setattr(compose, "has_database", lambda part, owner: part == "world")
     result = CliRunner().invoke(app, ["db", "status"])
     assert result.exit_code == 0
     assert "gb up api" in result.output
@@ -145,6 +164,22 @@ def test_an_awkward_password_fits_in_an_address(name: str) -> None:
     assert address.hostname in ("postgres", "db.example.com")
 
 
+@pytest.mark.parametrize(
+    ("given", "checked"),
+    [("", True), ("?sslmode=require&channel_binding=require", True), ("?sslmode=disable", False)],
+)
+def test_an_outside_server_has_to_prove_who_it_is(given: str, checked: bool) -> None:
+    """Providers often write `require`, which would trust anyone."""
+    secrets = {"GB_DB_OWNER_URL": f"postgresql://owner:a%2Fb@db.example.com/main{given}"}
+    spec = DATABASES["external"]
+    mode = "verify-full" if checked else "disable"
+    assert spec.address("world", "world", "x", secrets, True).endswith(f"/world?sslmode={mode}")
+    assert spec.owner
+    owner = spec.owner(secrets)
+    assert (owner["PGSSLMODE"], owner["PGSSLROOTCERT"]) == (mode, "system" if checked else "")
+    assert (owner["PGPASSWORD"], owner["PGDATABASE"]) == ("a/b", "main")
+
+
 def test_a_failure_keeps_passwords_out_of_the_log(postgres: str) -> None:
     script = "\\set part world\n\\set password hidden\n\\set migrate_password hidden\n"
     broken = script + compose.DATABASE.read_text().replace(
@@ -155,6 +190,23 @@ def test_a_failure_keeps_passwords_out_of_the_log(postgres: str) -> None:
     logs = docker("logs", postgres)
     assert 'role "nobody" does not exist' in logs.stdout + logs.stderr
     assert "hidden" not in logs.stdout + logs.stderr
+
+
+def test_an_interrupted_migration_is_ended(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compose leaves it working, so it would still be applied."""
+    named: list[str] = []
+    removed: list[str] = []
+
+    def interrupted(*args: str, **kwargs: object) -> str:
+        named.append(args[args.index("--name") + 1])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(compose, "build", lambda service, said: None)
+    monkeypatch.setattr(compose, "_read", interrupted)
+    monkeypatch.setattr(compose.subprocess, "run", lambda args, **kwargs: removed.append(args[-1]))
+    with pytest.raises(KeyboardInterrupt):
+        compose.migrate("world", "postgresql://x", lambda line: None)
+    assert removed == named
 
 
 def test_status_says_when_postgres_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:

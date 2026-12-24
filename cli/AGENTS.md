@@ -3,8 +3,8 @@
 Sets up, checks, deploys and operates an environment, and serves the docs. Only that: tools for changing
 the code are standard ones, set up at the root. `gb <command> --help` explains each command.
 
-**Working today:** `setup` and `env`, and on `local`, `up`, `logs` and `down` for the docs and the databases, `db status`
-and `db migrate`. The rest print what they would do, then fail.
+**Working today:** `setup` and `env`, `db status` and `db migrate`, and on `local`, `up`, `logs` and `down` for the
+docs and the databases. The rest print what they would do, then fail.
 
 ## Environments
 
@@ -30,8 +30,8 @@ Each part's `host` picks a module in `src/gb/hosts/`. Pipecat Cloud runs only `v
 server over the internet, so that needs a `wss://` address. Its guide is in `deploy/vendor/pipecat-cloud/`.
 
 An environment's `database` is `docker`, which `gb` runs, or `external`, any Postgres whose owner's address is in
-`GB_DB_OWNER_URL`. `gb` never names or sets up a database provider: follow its guide in `deploy/vendor/`.
-`docs/environments.md` has the logins.
+`GB_DB_OWNER_URL`. That owner is rarely a superuser, so test SQL for both kinds. `gb` never names or sets up a
+database provider: follow its guide in `deploy/vendor/`. `docs/environments.md` has the logins.
 
 ## Layout
 
@@ -42,9 +42,10 @@ An environment's `database` is `docker`, which `gb` runs, or `external`, any Pos
 | A database spec | A module in `src/gb/databases/`, listed in its `__init__.py` |
 | An environment | A section in `deploy/environments.yaml`, its name in the `only` of each secret it needs, then `gb setup --target <name>` |
 
-`src/gb/compose.py` runs `deploy/compose/local.yaml`: Postgres, the docs, and a container that applies a part's
-migrations. `src/gb/attached.py` keeps it in a terminal. `deploy/postgres` holds the SQL that creates the databases and
-logins, and the code that applies migrations. `pnpm check` there tests every migration, and needs Docker.
+`src/gb/compose.py` runs `deploy/compose/local.yaml`: Postgres, the docs, and containers that run once, to apply
+migrations or to run SQL as the owner of a Postgres elsewhere. `src/gb/attached.py` keeps it in a terminal.
+`deploy/postgres` holds the SQL that creates the databases and logins, and the code that applies migrations.
+`pnpm check` there tests every migration, and needs Docker.
 
 Everything printed goes through `src/gb/output.py`, so every command looks the same. Raise a `ConfigError` for anything
 that goes wrong, and always say what to do about it. Check for a terminal before asking anything.
