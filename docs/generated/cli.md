@@ -305,8 +305,8 @@ $ gb db [OPTIONS] COMMAND [ARGS]...
 * `status`: Show which migrations each database has...
 * `sql`: Run one query that can only read, and show...
 * `migrate`: Create any missing databases and logins,...
-* `backup`: Save a copy of both databases.
-* `restore`: Replace both databases with a backup.
+* `backup`: Save a copy of both databases in backups/...
+* `restore`: Replace the databases with a backup.
 * `reset`: Delete all data and start again, or only...
 
 ### `gb db status`
@@ -349,8 +349,9 @@ $ gb db sql [OPTIONS] {query}
 
 ### `gb db migrate`
 
-Create any missing databases and logins, and apply new migrations. `gb up` does this too,
-and so will deploying the world or API. Works today.
+Create any missing databases and logins, and apply new migrations. On a protected environment
+it saves a backup first. `gb up` does this too, and so will deploying the world or API. Works
+today.
 
 **Usage**:
 
@@ -366,7 +367,8 @@ $ gb db migrate [OPTIONS]
 
 ### `gb db backup`
 
-Save a copy of both databases.
+Save a copy of both databases in backups/ on this machine. It holds players&#x27; personal
+details, so look after it. Works today.
 
 **Usage**:
 
@@ -381,7 +383,8 @@ $ gb db backup [OPTIONS]
 
 ### `gb db restore`
 
-Replace both databases with a backup. Always asks first.
+Replace the databases with a backup. Always asks first, saves a backup of what&#x27;s there, and
+changes nothing if it fails. The world comes back in maintenance mode. Works today.
 
 **Usage**:
 
@@ -391,7 +394,7 @@ $ gb db restore [OPTIONS] {backup}
 
 **Arguments**:
 
-* `backup <str>`: [required]
+* `backup <str>`: Its name in backups/, or its folder.  [required]
 
 **Options**:
 
@@ -401,7 +404,7 @@ $ gb db restore [OPTIONS] {backup}
 
 ### `gb db reset`
 
-Delete all data and start again, or only the world&#x27;s. Always asks first, saves no backup, and
+Delete all data and start again, or only the world&#x27;s. Always asks first, saves a backup, and
 never runs on a protected environment. Works today.
 
 **Usage**:

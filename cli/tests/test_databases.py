@@ -3,13 +3,15 @@
 import subprocess
 import time
 from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
 import pytest
 from typer.testing import CliRunner
 
-from gb import compose, env_files
+from gb import backups, compose, env_files
 from gb.databases import DATABASES, SETTINGS, migrate_password, password
 from gb.environments import ConfigError
 from gb.main import app
@@ -23,6 +25,7 @@ SECRETS = {
 
 
 WORLD = SECRETS[password("world")]
+OURS = {"PGUSER": "postgres"}
 
 
 def docker(*args: str, send: str | None = None) -> subprocess.CompletedProcess[str]:
@@ -41,7 +44,7 @@ def postgres(request: pytest.FixtureRequest) -> Iterator[str]:
 
     def inside(*args: str, send: str = "", **kwargs: Any) -> str:
         psql = args[args.index("psql") :]
-        env = [f"--env={name}={value}" for name, value in (owner or {}).items()]
+        env = [f"--env={name}={value}" for name, value in (owner or OURS).items()]
         done = docker("exec", "--interactive", *env, container, *psql, send=send)
         assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
         return done.stdout
@@ -53,7 +56,8 @@ def postgres(request: pytest.FixtureRequest) -> Iterator[str]:
             assert time.monotonic() < deadline, docker("logs", container).stderr
             time.sleep(0.1)
         if owner:
-            create = ("CREATE ROLE owner LOGIN CREATEDB CREATEROLE", "CREATE DATABASE start")
+            role = "CREATE ROLE owner LOGIN CREATEDB CREATEROLE"
+            create = (role, "CREATE ROLE provider", "CREATE DATABASE start")
             commands = [word for sql in create for word in ("--command", sql)]
             docker("exec", container, "psql", "--username", "postgres", *commands)
         with pytest.MonkeyPatch.context() as patch:
@@ -250,35 +254,302 @@ def test_a_reset_always_needs_its_name_and_never_runs_on_prod(
     assert dropped == []
 
 
-def test_a_reset_deletes_only_what_was_asked_and_nothing_in_use(postgres: str) -> None:
-    owner = {"PGUSER": "owner", "PGDATABASE": "start"}
-    if ask(postgres, "world", "world", "SELECT to_regrole('owner')", WORLD) == "":
-        owner = None
+@pytest.fixture
+def real(postgres: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> compose.Owner:
+    """`gb` acting on the throwaway Postgres as its owner, with one character and one account."""
+    theirs = ask(postgres, "world", "postgres", "SELECT to_regrole('owner')", WORLD) == "owner"
+    owner = {"PGUSER": "owner", "PGDATABASE": "start"} if theirs else None
 
-    def inside(*args: str, send: str = "", **kwargs: Any) -> str:
-        env = [f"--env={name}={value}" for name, value in (owner or {}).items()]
-        psql = args[args.index("psql") :]
-        done = docker("exec", *env, postgres, *psql)
-        assert done.returncode == 0, done.stderr
-        return done.stdout.strip()
-
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(compose, "_read", inside)
-        sleep = ["docker", "exec", postgres, "psql", "--username=postgres", "--dbname=world"]
-        busy = subprocess.Popen(
-            [*sleep, "--command=SELECT pg_sleep(30)"], stdout=subprocess.DEVNULL
+    def read(*args: str, send: Any = None, into: Any = None, **kwargs: object) -> str:
+        at = next(i for i, arg in enumerate(args) if arg in ("psql", "pg_dump", "sh"))
+        env = [f"--env={name}={value}" for name, value in (owner or OURS).items()]
+        done = subprocess.run(
+            ["docker", "exec", "--interactive", *env, postgres, *args[at:]],
+            input=send.encode() if isinstance(send, str) else send and send.read(),
+            stdout=into or subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
-        deadline = time.monotonic() + 10
-        while compose.in_use(SETTINGS, owner) != ["world"]:
-            assert time.monotonic() < deadline
-        end = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'world'"
-        docker("exec", postgres, "psql", "--username=postgres", "--command", end)
-        busy.wait(timeout=10)
-        assert compose.in_use(SETTINGS, owner) == []
-        assert compose.not_ours([*SETTINGS, "postgres"], owner) == ["postgres"]
-        compose.drop_databases(["world"], owner)
-        assert not compose.has_database("world", owner)
-        assert compose.has_database("api", owner)
+        if done.returncode:
+            raise ConfigError("Refused.", hint="", log=done.stderr.decode().splitlines())
+        return (done.stdout or b"").decode().strip()
+
+    monkeypatch.setattr(compose, "_read", read)
+    monkeypatch.setattr(backups, "FOLDER", tmp_path / "backups")
+    running = compose.Container("1", healthy=True, running=True, exit_code=0, port=5432)
+    monkeypatch.setattr(compose, "start", lambda service: (running, True))
+    monkeypatch.setattr(compose, "container", lambda service: running)
+    monkeypatch.setattr(compose, "migrate", lambda *args: "applied")
+    monkeypatch.setattr(env_files, "load", lambda *args, **kwargs: SECRETS)
+    spec = replace(DATABASES["docker"], owner=lambda own: owner)
+    monkeypatch.setitem(DATABASES, "docker", spec)
+    compose.drop_databases(SETTINGS, owner)
+    for part, table in TABLES.items():
+        compose.create_database(part, SECRETS, owner)
+        secret = SECRETS[migrate_password(part)]
+        assert "INSERT" in ask(postgres, f"{part}_migrate", part, table, secret)
+        if theirs:  # Neon does this to every database, and nobody else may
+            grant = "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO provider"
+            done = docker("exec", postgres, "psql", "-U", "postgres", "-d", part, "-c", grant)
+            assert done.returncode == 0
+    return owner
+
+
+GAME = """CREATE TABLE game (id int PRIMARY KEY DEFAULT 1, maintenance boolean DEFAULT false);
+    CREATE TABLE schema_migrations (name text);
+    REVOKE INSERT, UPDATE, DELETE ON schema_migrations FROM world;"""
+TABLES = {
+    "world": f"{GAME} CREATE TABLE characters (name text); INSERT INTO characters VALUES ('Ada')",
+    "api": "CREATE TABLE people (name text); INSERT INTO people VALUES ('Ada')",
+}
+
+
+def backup() -> str:
+    assert CliRunner().invoke(app, ["db", "backup"]).exit_code == 0
+    [only] = backups.FOLDER.iterdir()
+    return only.name
+
+
+def running_part(postgres: str, part: str, sql: str) -> str:
+    return ask(postgres, part, part, sql, SECRETS[password(part)])
+
+
+def test_a_restore_puts_everything_back(postgres: str, real: compose.Owner) -> None:
+    saved = backup()
+    files = list((backups.FOLDER / saved).iterdir())
+    assert sorted(file.name for file in files) == ["api.dump", "world.dump"]
+    for path in (backups.FOLDER, backups.FOLDER / saved, *files):
+        assert path.stat().st_mode & 0o077 == 0
+    running_part(postgres, "world", "UPDATE characters SET name = 'Grace'")
+    running_part(postgres, "api", "DELETE FROM people")
+    result = CliRunner().invoke(app, ["db", "restore", saved, "--confirm", "local"])
+    assert result.exit_code == 0, result.output
+    # Read and written as the running parts do, so their rights came back too.
+    assert running_part(postgres, "world", "SELECT name FROM characters") == "Ada"
+    assert running_part(postgres, "world", "SELECT maintenance FROM game") == "t"
+    assert running_part(postgres, "api", "INSERT INTO people VALUES ('Grace')") == "INSERT 0 1"
+    assert "must be owner" in running_part(postgres, "world", "DROP TABLE characters")
+    assert running_part(postgres, "world", "SELECT count(*) FROM schema_migrations") == "0"
+    assert "denied" in running_part(postgres, "world", "DELETE FROM schema_migrations")
+    # And the running part can still use a table that a later migration adds.
+    secret = SECRETS[migrate_password("world")]
+    ask(postgres, "world_migrate", "world", "CREATE TABLE later (name text)", secret)
+    assert running_part(postgres, "world", "INSERT INTO later VALUES ('a')") == "INSERT 0 1"
+    assert "permission denied" in ask(
+        postgres, "api", "world", "SELECT 1", SECRETS[password("api")]
+    )
+    assert compose.not_ours(SETTINGS, real) == []
+    for part in SETTINGS:
+        assert not compose.has_database(f"{part}_loading", real)
+        assert not compose.has_database(f"{part}_replaced", real)
+    # The one it saved first holds what was replaced.
+    [first] = [path.name for path in backups.FOLDER.iterdir() if path.name != saved]
+    assert CliRunner().invoke(app, ["db", "restore", first, "--confirm", "local"]).exit_code == 0
+    assert running_part(postgres, "world", "SELECT name FROM characters") == "Grace"
+
+
+def test_a_restore_that_fails_changes_nothing(postgres: str, real: compose.Owner) -> None:
+    saved = backup()
+    whole = (backups.FOLDER / saved / "api.dump").read_bytes()
+    (backups.FOLDER / saved / "api.dump").write_bytes(whole[: len(whole) // 2])
+    running_part(postgres, "world", "UPDATE characters SET name = 'Grace'")
+    error = CliRunner().invoke(app, ["db", "restore", saved, "--confirm", "local"]).exception
+    assert isinstance(error, ConfigError)
+    assert "Nothing was replaced" in error.title
+    assert running_part(postgres, "world", "SELECT name FROM characters") == "Grace"
+    assert running_part(postgres, "world", "SELECT count(*) FROM game") == "0"
+    assert running_part(postgres, "api", "SELECT name FROM people") == "Ada"
+    assert not compose.has_database("world_loading", real)
+    assert running_part(postgres, "world", "INSERT INTO characters VALUES ('Eve')") == "INSERT 0 1"
+
+
+def test_nothing_can_be_saved_while_its_database_is_replaced(
+    postgres: str, real: compose.Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved, load, answers = backup(), compose.load, []
+
+    def late(*args: Any) -> None:
+        answers.append(running_part(postgres, "world", "INSERT INTO characters VALUES ('Eve')"))
+        load(*args)
+
+    monkeypatch.setattr(compose, "load", late)
+    assert CliRunner().invoke(app, ["db", "restore", saved, "--confirm", "local"]).exit_code == 0
+    assert all("permission denied for database" in answer for answer in answers)
+    assert len(answers) == 2
+
+
+def test_a_swap_says_what_really_happened(
+    postgres: str, real: compose.Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved, swap, has = backup(), compose.swap_databases, compose.has_database
+    restore = ["db", "restore", saved, "--confirm", "local"]
+
+    def lost(*args: Any) -> None:
+        swap(*args)
+        raise ConfigError("Connection lost.", hint="")
+
+    def gone(name: str, *args: Any) -> bool:
+        if name == "world_replaced":
+            raise ConfigError("Still lost.", hint="")
+        return has(name, *args)
+
+    monkeypatch.setattr(compose, "swap_databases", lost)
+    result = CliRunner().invoke(app, restore)
+    assert result.exit_code == 0
+    assert "maintenance mode" in result.output
+    monkeypatch.setattr(compose, "has_database", gone)
+    error = CliRunner().invoke(app, restore).exception
+    assert isinstance(error, ConfigError)
+    assert "may or may not" in error.title
+
+
+def test_a_part_left_shut_out_is_told_how_to_get_back(
+    postgres: str, real: compose.Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved, let_in = backup(), compose.let_in
+
+    def cut(*args: Any) -> None:
+        raise ConfigError("Connection lost.", hint="")
+
+    monkeypatch.setattr(compose, "load", cut)
+    monkeypatch.setattr(
+        compose,
+        "let_in",
+        lambda names, allowed, owner: (cut if allowed else let_in)(names, False, owner),
+    )
+    restore = CliRunner().invoke(app, ["db", "restore", saved, "--confirm", "local"])
+    assert "world and api can't connect until you run: gb up world api" in restore.output
+    denied = running_part(postgres, "world", "SELECT 1")
+
+    def refused(*args: Any) -> None:
+        raise ConfigError("The query didn't run.", hint="", log=[denied])
+
+    monkeypatch.setattr(compose, "query", refused)
+    error = CliRunner().invoke(app, ["db", "sql", "SELECT 1"]).exception
+    assert isinstance(error, ConfigError)
+    assert "database is closed" in error.title
+    compose.create_database("world", SECRETS, real)  # as `gb up` and `gb db migrate` do
+    assert running_part(postgres, "world", "SELECT name FROM characters") == "Ada"
+
+
+def test_a_backup_leaves_out_a_database_someone_else_made(
+    postgres: str, real: compose.Owner
+) -> None:
+    psql = ("exec", postgres, "psql", "--username=postgres", "--command")
+    docker(*psql, "ALTER DATABASE api OWNER TO postgres")
+    try:
+        [saved] = [backups.FOLDER / backup()]
+        assert [file.name for file in saved.iterdir()] == ["world.dump"]
+    finally:
+        docker(*psql, "ALTER DATABASE api OWNER TO api_migrate")
+
+
+def test_an_old_world_without_maintenance_mode_comes_back(
+    postgres: str, real: compose.Owner
+) -> None:
+    secret = SECRETS[migrate_password("world")]
+    ask(postgres, "world_migrate", "world", "DROP TABLE game", secret)
+    result = CliRunner().invoke(app, ["db", "restore", backup(), "--confirm", "local"])
+    assert result.exit_code == 0
+    assert "before maintenance mode" in result.output
+
+
+def test_a_restore_never_deletes_a_database_someone_else_made(
+    postgres: str, real: compose.Owner
+) -> None:
+    saved = backup()
+    psql = ("exec", postgres, "psql", "--username=postgres", "--command")
+    docker(*psql, "CREATE DATABASE world_replaced")
+    try:
+        error = CliRunner().invoke(app, ["db", "restore", saved, "--confirm", "local"]).exception
+        assert isinstance(error, ConfigError)
+        assert "didn't create the world_replaced" in error.title
+        assert compose.has_database("world_replaced", real)
+    finally:
+        docker(*psql, "DROP DATABASE world_replaced")
+
+
+def test_a_backup_that_fails_leaves_nothing_and_stops_a_reset(
+    postgres: str, real: compose.Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(part: str, file: Path, owner: compose.Owner) -> None:
+        file.write_text("half")
+        raise ConfigError("No space.", hint="")
+
+    monkeypatch.setattr(compose, "dump", full)
+    for command in (["backup"], ["reset", "--confirm", "local"]):
+        error = CliRunner().invoke(app, ["db", *command]).exception
+        assert isinstance(error, ConfigError)
+        assert error.title == "No space."
+    assert list(backups.FOLDER.iterdir()) == []
+    assert running_part(postgres, "world", "SELECT name FROM characters") == "Ada"
+
+
+def test_a_reset_saves_then_deletes_only_what_was_asked(postgres: str, real: compose.Owner) -> None:
+    assert CliRunner().invoke(app, ["db", "reset", "world", "--confirm", "local"]).exit_code == 0
+    [saved] = backups.FOLDER.iterdir()
+    assert "does not exist" in running_part(postgres, "world", "SELECT name FROM characters")
+    assert running_part(postgres, "api", "SELECT name FROM people") == "Ada"
+    done = CliRunner().invoke(app, ["db", "restore", saved.name, "--confirm", "local"])
+    assert done.exit_code == 0
+    assert running_part(postgres, "world", "SELECT name FROM characters") == "Ada"
+
+
+def test_nothing_in_use_or_not_ours_is_replaced(postgres: str, real: compose.Owner) -> None:
+    saved = backup()
+    sleep = ["docker", "exec", postgres, "psql", "--username=postgres", "--dbname=world"]
+    busy = subprocess.Popen([*sleep, "--command=SELECT pg_sleep(30)"], stdout=subprocess.DEVNULL)
+    deadline = time.monotonic() + 10
+    while compose.in_use(SETTINGS, real) != ["world"]:
+        assert time.monotonic() < deadline
+    for command in (["reset"], ["restore", saved]):
+        error = CliRunner().invoke(app, ["db", *command, "--confirm", "local"]).exception
+        assert isinstance(error, ConfigError)
+        assert "still uses the world data" in error.title
+    if real is None:  # Postgres waits 5 seconds before it refuses, so once is enough
+        compose.create_database("world", SECRETS, real, "world_loading")
+        assert compose.not_ours(["world_loading"], real) == []
+        with pytest.raises(ConfigError) as caught:
+            compose.swap_databases({"world": ("world_loading", "world_replaced")}, real)
+        assert "being accessed by other users" in str(caught.value.log)
+        compose.drop_databases(["world_loading"], real)
+    end = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'world'"
+    docker("exec", postgres, "psql", "--username=postgres", "--command", end)
+    busy.wait(timeout=10)
+    assert compose.in_use(SETTINGS, real) == []
+    assert compose.not_ours([*SETTINGS, "postgres"], real) == ["postgres"]
+    assert running_part(postgres, "world", "SELECT name FROM characters") == "Ada"
+
+
+@pytest.mark.parametrize(("listed", "saves"), [("waiting", True), ("applied", False)])
+def test_migrating_prod_saves_a_backup_when_something_is_waiting(
+    monkeypatch: pytest.MonkeyPatch, listed: str, saves: bool
+) -> None:
+    did: list[str] = []
+    theirs = {"GB_DB_OWNER_URL": "postgresql://owner:x@db.example.com/main"}
+    monkeypatch.setattr(env_files, "load", lambda *args, **kwargs: SECRETS | theirs)
+    monkeypatch.setattr(compose, "has_database", lambda *args: True)
+    monkeypatch.setattr(compose, "not_ours", lambda *args: [])
+    monkeypatch.setattr(compose, "create_database", lambda *args: None)
+    monkeypatch.setattr(compose, "list_migrations", lambda *args: [f"{listed}  0000_init.sql"])
+    monkeypatch.setattr(compose, "migrate", lambda *args: did.append("migrate") or "done")
+    monkeypatch.setattr(
+        backups, "save", lambda *args: did.append("save") or backups.FOLDER / "prod-now"
+    )
+    command = ["db", "migrate", "--target", "prod", "--confirm", "prod"]
+    result = CliRunner().invoke(app, command)
+    assert result.exit_code == 0
+    assert did == [*(["save"] if saves else []), "migrate", "migrate"]
+
+
+def test_an_unknown_backup_lists_the_ones_there_are(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(backups, "FOLDER", tmp_path)
+    (tmp_path / "local-2026-01-01-000000").mkdir()
+    (tmp_path / ".local-2026-01-02-000000").mkdir()
+    error = CliRunner().invoke(app, ["db", "restore", "typo"]).exception
+    assert isinstance(error, ConfigError)
+    assert error.hint == "The latest are:\nlocal-2026-01-01-000000"
 
 
 def test_an_interrupted_migration_is_ended(monkeypatch: pytest.MonkeyPatch) -> None:

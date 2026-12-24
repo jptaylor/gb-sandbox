@@ -3,8 +3,8 @@
 Sets up, checks, deploys and operates an environment, and serves the docs. Only that: tools for changing
 the code are standard ones, set up at the root. `gb <command> --help` explains each command.
 
-**Working today:** `setup` and `env`, `db status`, `migrate`, `sql` and `reset`, and on `local`, `up`, `logs` and
-`down` for the docs and the databases. The rest print what they would do, then fail.
+**Working today:** `setup` and `env`, everything in `db`, and on `local`, `up`, `logs` and `down` for the docs and the
+databases. The rest print what they would do, then fail.
 
 ## Environments
 
@@ -29,8 +29,8 @@ first and then `prod`. The world server deploys first and rolls back last.
 Each part's `host` picks a module in `src/gb/hosts/`. Pipecat Cloud runs only `voice`, and reaches the world
 server over the internet, so that needs a `wss://` address. Its guide is in `deploy/vendor/pipecat-cloud/`.
 
-An environment's `database` is `docker`, which `gb` runs, or `external`, any Postgres whose owner's address is in
-`GB_DB_OWNER_URL`. That owner is rarely a superuser, so test SQL for both kinds. `gb` never names or sets up a
+An environment's `database` is `docker`, which `gb` runs, or `external`, any Postgres from 17 on whose owner's address
+is in `GB_DB_OWNER_URL`. That owner is rarely a superuser, so test SQL for both kinds. `gb` never names or sets up a
 database provider: follow its guide in `deploy/vendor/`. `docs/environments.md` has the logins.
 
 ## Layout

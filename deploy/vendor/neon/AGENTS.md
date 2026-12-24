@@ -42,4 +42,4 @@ password in your conversation.
 
 - Correct the other steps once a project is made with them.
 - Branches, which are instant copies: try each migration on a branch of `prod` before `prod` itself, over the direct
-  address. Also backups and restores.
+  address. Also Neon's own restore to a moment in the past, beside `gb db backup`.

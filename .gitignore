@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Copies of the databases, which hold personal details.
+/backups/
+
 .venv/
 __pycache__/
 *.pyc
