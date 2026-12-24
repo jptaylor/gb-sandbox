@@ -1,119 +1,67 @@
 # Gradient Bang
 
-A multiplayer space trading game you play by talking to an AI agent. The player says what they want,
-the agent turns it into commands, and one server decides what happens.
+A multiplayer space trading game you play by talking to an AI agent. The player says what they want, the
+agent turns it into commands, and one server decides what happens.
 
-This is the main guide: what the parts are, where they live and how they work together. Each part
-has its own `AGENTS.md` about its insides. Read that one too before you change the part.
+> **Early days.** Parts are built one at a time. A folder whose `AGENTS.md` says **Stub** has no code yet. In
+> `gb`, choosing and checking an environment work. Running, deploying and operating the game don't yet.
 
-> **Early days.** The game is being built here one part at a time. A folder whose own `AGENTS.md` says
-> **Stub** has no code yet. In `gb`, choosing and checking an environment work. Running, deploying and
-> operating the game don't yet.
+## What to open, and when
+
+Open these only when the task needs them.
+
+| When | Open |
+|---|---|
+| Before you change a folder | Its own `AGENTS.md` |
+| Before you write or review code | `RULES.md` |
+| You meet or need a project word | Search `GLOSSARY.md` for it. Don't read it all |
+| Before you start a piece of work | The list of files in `plans/`, then the one that covers it |
+| Planning | The `plans` skill |
+| Any Git or GitHub action, however it's worded | The `git` skill |
+| Reviewing | The `review-changes` skill |
+| Settings, secrets, hosts or deploying | `cli/AGENTS.md` |
+
+Skills are in `.agents/skills/`.
 
 ## How it works
 
-1. The player signs in through the **API**. It keeps the accounts, issues play tokens and starts an
-   agent session.
-2. The client talks only to that **agent**, by voice or text.
-3. The agent connects to the **world server** with the player's token. It sends commands and passes the
-   world's updates on to the client.
-4. For a long job, the agent starts a **task agent**: a separate process with permission for that one
-   task. It can keep flying after the player leaves.
-5. The **world server** checks each command and saves the result before it tells anyone.
+1. The player signs in on the **API** and picks or creates a character. The API asks the world server for the
+   characters, and checks that the chosen one belongs to the account.
+2. The API issues a play token and starts a voice or text **agent** with that character.
+3. The agent connects to the **world server**, which begins the **active session**. The client talks only to
+   the agent. The agent sends commands and passes the world's updates on.
+4. For a long job, the agent runs a **task** inside its own process.
+5. The active session ends when the player leaves or the connection is lost, and its tasks stop with it. To
+   change character, the player starts another.
 
-Operators use `gb`, which has its own private connection to the world server.
+The **world server** checks each command and saves the result before it tells anyone. Operators use `gb`,
+which has its own private connection to it.
 
 The **protocol** has two halves, each with its own version: the world server to everyone, and clients to
-agents. The world server accepts the current version and the one before, so newer agents can follow it.
+agents. The world server accepts the current version and the one before.
 
 ## Where everything lives
 
-A **part** deploys on its own. Everything else is code the parts use, or tools for running them.
+A **part** deploys on its own. **Uses** is the full list of what a folder may import. Shared code goes in
+`packages/`, or in `agents/shared` when only agents need it.
 
 | Folder | What it is | Uses |
 |---|---|---|
 | `server/world` | **Part.** The rules and the live world. One long-running process, own database | `protocol` |
-| `server/api` | **Part.** Sign-in, play tokens and starting agents. Own database | |
+| `server/api` | **Part.** Sign-in, characters, play tokens and starting agents. Own database | `protocol` |
 | `agents/voice` | **Part.** The agent you talk to | `shared`, `sdk` |
-| `agents/text` | **Part.** The agent behind the terminal client | `shared`, `sdk` |
-| `agents/task` | **Part.** Flies one ship through one task, then exits | `shared`, `sdk` |
-| `agents/shared` | Tools, prompts and conversation logic for more than one agent | `sdk` |
+| `agents/text` | **Part.** The agent behind the terminal client. Runs only on `local` | `shared`, `sdk` |
+| `agents/shared` | What both agents use unchanged, including tasks | `sdk` |
 | `clients/web` | The web client | `protocol` |
 | `clients/tui` | The terminal client | `sdk` |
-| `packages/protocol` | The protocol: every message the parts send each other | |
+| `packages/protocol` | Every message the parts send each other | |
 | `packages/sdk` | Python library for the game, partly generated from the protocol | `protocol` |
 | `cli` | `gb`, the command that sets up, deploys and operates all of it | `sdk` |
 | `deploy` | `environments.yaml`, secrets files, Compose, database and release files | |
-| `tests` | Tests that need several parts running. They start the parts instead of importing them. A part's own tests live with it | `sdk` |
+| `tests` | Tests that start several parts, without importing them. A part's own tests live with it | `sdk` |
 | `docs` | Long reference, such as every world command and agent tool | `protocol` |
 | `design` | Design files | |
-| `plans` | Work that is planned or under way, one short file each. Git ignores them for now | |
-
-**Uses** is the full list of what a folder may import. If you need something from anywhere else, it
-belongs in `packages/`, or in `agents/shared` when only agents need it.
-
-## Rules
-
-**Read `RULES.md` before you write or review code.** It says where values, game logic and helpers
-belong, how settings are named, and what to ask the user about first. Every push is reviewed
-against the same rules.
-
-## Plans
-
-**Look in `plans/` before you start a piece of work,** and follow the plan if there is one. The `plans`
-skill, `.agents/skills/plans/SKILL.md`, says how to write, use and finish one. Each is named
-`plans/<date>-<feature>.md`, such as `2026-12-24-jump-tolls.md`. Anything in `plans/done/` is history.
-
-For now Git ignores plans, because the repository is public. They exist only on the machine that wrote them,
-so don't commit one, or copy its text into a commit, pull request or guide.
-
-## Environments
-
-`deploy/environments.yaml` says where each part runs, its version and its settings, for `local`, `dev`
-and `prod`. `gb` reads it and gives each part environment variables. Parts read only those
-variables, never the file.
-
-- **A setting's default lives in that file and nowhere else.** An environment lists only what it
-  changes.
-- **A setting that several parts read is listed once,** under all their names: `voice, text`.
-- **Clients aren't in it.** Each keeps its own `.env`.
-- **Secrets are named in the file.** Their values live in `deploy/.env.<name>`, which Git ignores.
-- **Commands act on `local`** unless you pass `--target`. A `protected` environment needs its name
-  typed before a change.
-
-`gb config --target dev` shows every value and where it came from.
-
-## Git
-
-**Follow the `git` skill, `.agents/skills/git/SKILL.md`, before any Git or GitHub action, however the
-user words it.** They never run Git, the checks or a release themselves: you do, as the skill says.
-
-`main` only takes pull requests with green checks. A branch that changes something players or
-operators would notice leaves a note in `changelog/`, and a release gathers the notes into `CHANGELOG.md` as
-one version for the whole game. Merging never makes a version.
-
-| What holds the rules | Where |
-|---|---|
-| Quick rules on every commit | `.config/lefthook.yml`. `uv run lefthook install` turns them on in a new clone |
-| The checks, here and on GitHub | `uv run lefthook run check --all-files`, listed in the same file |
-| Settings for Ruff, pytest and Towncrier, which builds the changelog | `pyproject.toml` at the root |
-| The review before a push | The `review-changes` skill, which also runs whenever the user asks. `REVIEW.md` says what it looks for |
-| When GitHub runs them, and tagging a version | `.github/workflows/checks.yml` |
-| The lock on `main` | `.github/ruleset.json`, applied with `gh api` |
-
-## Running and deploying
-
-`uv tool install --editable ./cli` puts `gb` on the path, and `uv run gb` works without that. On its own
-it lists every command, and `gb <command> --help` explains one. An installed `gb` acts on the checkout you
-are standing in. The Python tools share the `pyproject.toml` and `uv.lock` at the root.
-
-Deploying is separate from releasing, and still a stub. Put the versions in
-`deploy/environments.yaml`, then use `plan`, `deploy` and `status`, on `dev` first and then on `prod`.
-`rollback` undoes one part. The world server deploys first and rolls back last.
-
-The `host` of each part picks a module in `cli/src/gb/hosts/`. Docker, here or over SSH, runs any
-part. Pipecat Cloud runs `voice`, and Vercel runs `task`. Both connect over the internet, so the
-world server then needs a `wss://` address.
+| `plans` | Planned work. Git ignores it for now, because the repository is public. Never copy a plan's text into anything public | |
 
 ## Making a change
 
@@ -122,30 +70,17 @@ world server then needs a `wss://` address.
 | A message between parts | `packages/protocol`, what `packages/sdk` generates from it, `server/world`, whoever uses it, `docs` |
 | A setting | `defaults` in `deploy/environments.yaml`, then the part that reads it |
 | A secret | `secrets` in `deploy/environments.yaml`, then `gb setup` for each environment |
-| An environment | A section in `deploy/environments.yaml`, then `gb setup --target <name>` |
-| A host | A module in `cli/src/gb/hosts/`, listed in its `__init__.py` |
-| A `gb` command | `cli/src/gb/main.py` |
-| A check or a Git hook | `.config/lefthook.yml` |
-| A folder, or what one uses | The table above |
+| A check, a Git hook or a tool's settings | `.config/lefthook.yml`, or `pyproject.toml` at the root |
 | A part | Its folder and `AGENTS.md`, `PARTS` in `cli/src/gb/environments.py`, the hosts that can run it, `deploy/environments.yaml`, its lint and tests in `.config/lefthook.yml`, the table above |
 
-## Keeping this guide true
+`uv run lefthook run check --all-files` runs every check, as GitHub does.
 
-Update this file in the same change whenever you add, move or rename a folder in the table, change
-what one uses, or change how the parts talk, deploy or get their settings.
+## Keeping guides useful
 
-Each fact has one home:
+Agents pay for every line of these on every task, so keep them terse.
 
-| File | Holds |
-|---|---|
-| `AGENTS.md` | How the project works and where things live |
-| `RULES.md` | How to build things here, for writing and for reviewing. Add a rule when an agent gets the same thing wrong twice |
-| A part's `AGENTS.md` | Rules and layout that matter only inside that part |
-| `README.md` | The few commands a newcomer needs. It is public, so keep it short |
-| `GLOSSARY.md` | What our words mean, and which to avoid. Use its words in code, docs and prompts |
-| `docs` | Reference too long to read every time |
-| `.agents/skills/git/SKILL.md` | How to commit, open pull requests, merge and release |
-
-Leave out anything one command or one file already answers, such as a command's options, a setting's
-value or a version number. Copies of those go stale first. The review reports a guide that names a file,
-command or option that doesn't exist.
+- **This file** holds only what every task needs. Anything else goes in the folder it's about, a skill or `docs`.
+- **Say each thing once,** where the reader will need it. Leave out what the code, a command's `--help` or a
+  file already shows.
+- **Fix what your change made untrue,** in the same change. That includes the tables above.
+- `README.md` is for people and is public, so keep it to the few commands a newcomer needs.

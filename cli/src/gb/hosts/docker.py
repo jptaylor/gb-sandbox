@@ -7,7 +7,7 @@ from gb.hosts.base import Host
 if TYPE_CHECKING:
     from gb.environments import Part
 
-ALL = frozenset({"world", "api", "voice", "text", "task"})
+ALL = frozenset({"world", "api", "voice", "text"})
 DATABASES = {"world", "api"}
 
 

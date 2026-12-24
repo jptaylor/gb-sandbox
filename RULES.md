@@ -18,18 +18,17 @@ every rule, and report each break with the rule's name and the line.
 | Several files in one folder use it | One place in that folder |
 | Only one file uses it | That file |
 
-- Why: copies drift apart. The voice and task agents once each held their own copy of 15 defaults.
 - Look for: a limit, time, price, URL or model name typed at the top of a file, a second default for the
   same setting, or a game rule written into a prompt.
 
 **A setting's name says who reads it.** Start with the reader, then say what it controls, then the unit
-if it has one: `GB_RESUME_GRACE_MS`, `TASK_MAX_SECS`. Use that one name in the file, the code and the
+if it has one: `GB_RESUME_GRACE_MS`, `GB_TASK_MAX_SECS`. Use that one name in the file, the code and the
 docs.
 
 | Starts with | Read by |
 |---|---|
 | `GB_` | The world server, or more than one part |
-| `API_`, `VOICE_`, `TEXT_`, `TASK_` | Only that part |
+| `API_`, `VOICE_`, `TEXT_` | Only that part |
 | The name it came with, such as `OPENAI_API_KEY` | A provider or library that expects it |
 
 **Clients keep their own settings.** They are exempt from the two rules above. A client's settings live
@@ -53,14 +52,19 @@ copying it: to `agents/shared` for agents, `packages/sdk` for Python that talks 
 
 **Game state changes only through commands,** for operators too. Use `gb call`, not the database.
 
+**Voice and text never cater for each other.** `agents/shared` holds only what both use unchanged. If shared
+code starts needing to know which agent it is in, split it completely.
+
+- Look for: `text_only`, `if voice` or any other switch between the two.
+
 **`gb` is only for running the game:** setting up, checking, deploying and operating an environment, and
-running a part from source. For linting, tests, hooks and releases, use a standard tool and set it up in the root `pyproject.toml` or
-`.config/lefthook.yml`. Don't write our own.
+running a part from source. For linting, tests, hooks and releases, use a standard tool and set it up in the
+root `pyproject.toml` or `.config/lefthook.yml`. Don't write our own.
 
 - Look for: a `gb` command that only makes sense to someone editing this repository, or a script that does
   what a standard tool already does.
 
-**Tokens, grants and secrets stay on servers,** out of browser responses and logs.
+**Tokens and secrets stay on servers,** out of browser responses and logs.
 
 ## Ask first
 
@@ -77,5 +81,9 @@ Say in the commit message that the user agreed. When you review and can't see th
 **Fix the cause.** Skipping a test, hiding an error or adding a fallback leaves the problem in place.
 
 **Replacing something includes deleting the old version,** with its settings, tests and docs.
+
+**Keep guides terse.** Every agent pays for them. `AGENTS.md` says what goes where.
+
+- Look for: a line in a guide that repeats another, or that the code already shows.
 
 **Stay on the task.** Report other problems you notice, and leave them for the user to decide.

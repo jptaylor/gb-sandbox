@@ -6,8 +6,7 @@ _Avoid_ are older or looser names for the same thing.
 ## People
 
 - **Player**: the person playing. _Avoid_: pilot, user.
-- **Account**: how a player signs in. It can hold several characters. _Avoid_: user.
-- **Guest**: an account that hasn't signed in with anything yet. It can be upgraded and keeps its characters.
+- **Account**: how a player signs in, with an email address and password. It can hold several characters. _Avoid_: user.
 - **Character**: who a player is in the game. Has a ship and a bank balance. _Avoid_: pilot.
 - **Commander**: what the agent calls the player. Only for speech and prompts.
 - **Operator**: someone who runs the game with `gb`.
@@ -175,22 +174,20 @@ _Avoid_ are older or looser names for the same thing.
 - **Agent**: an AI that plays for a player. _Avoid_: bot.
 - **Voice agent**: the one a player talks to.
 - **Text agent**: the one a player types to.
-- **Task agent**: flies one ship through one task, then exits. _Avoid_: pilot.
-- **Launcher**: starts task agents.
-- **Task**: a job for one ship. It ends completed, failed, cancelled, expired or abandoned.
+- **Active session**: one live connection between a player and a voice or text agent, with one character. It starts when the agent connects to the world server with that character, and ends when the player leaves or the connection is lost. _Avoid_: agent session.
+- **Task**: a job for one ship, run by the player's agent. It stops when the active session ends. It ends completed, failed, cancelled, expired or abandoned.
+- **Task agent**: the model that works through one task, inside the voice or text agent. _Avoid_: pilot.
 - **Holder**: the character a task belongs to.
 - **Task lease**: a task's right to its ship. It must be renewed, or the task expires.
-- **Task grant**: the credential that lets an agent run one task, and nothing else.
 - **Task step**: one tool call by a task agent.
 - **Steering**: new instructions for a running task. _Avoid_: orders.
 - **Manual control**: a task where the player's own agent flies a corp ship directly.
 - **Combat task**: a task that fights for a corp ship and lasts as long as its fight. _Avoid_: combat pilot.
 - **Tool**: something an agent can do or look up.
-- **Agent session**: one conversation between a player and an agent.
 - **Narrator**: decides which events the agent mentions, and when.
 - **News**: an event the narrator chose to mention.
 - **Away report**: what the agent says happened since last time. _Avoid_: away relay.
-- **Sign-off**: how an agent session ends tidily.
+- **Sign-off**: how an active session ends tidily, with its tasks cancelled.
 - **State block**: the current facts the agent sees before each reply.
 - **Session memory**: the summary that replaces older parts of a conversation.
 - **Request ledger**: what the agent asked for, so its own results aren't told as news.
@@ -201,9 +198,9 @@ _Avoid_ are older or looser names for the same thing.
 
 ## Platform
 
-- **Part**: something that deploys on its own: `world`, `api`, `voice`, `text` or `task`.
+- **Part**: something that deploys on its own: `world`, `api`, `voice` or `text`.
 - **World server**: runs the game and decides everything in it. The `world` part.
-- **API**: handles accounts, play tokens and starting agents. The `api` part. _Avoid_: web, web service.
+- **API**: handles accounts, choosing a character, play tokens and starting agents. The `api` part. _Avoid_: web, web service.
 - **Client**: an app a player uses. The **web client** or the **terminal client**. _Avoid_: browser player, terminal player.
 - **Environment**: one complete copy of the game: `local`, `dev` or `prod`.
 - **Target**: the environment a command acts on.
@@ -241,7 +238,7 @@ _Avoid_ are older or looser names for the same thing.
 - **Topic**: a stream of patches and events with one audience, such as a sector.
 - **Projection**: the parts of an entity one audience may see.
 - **Frame**: one message on the connection.
-- **World session**: one connection to the world server. It can drop and resume.
+- **World session**: one connection to the world server. It can drop and resume. Not the same as an active session.
 - **Mirror**: a client's or agent's copy of what the world server has told it.
 - **Commit**: a batch of changes saved to the database. Nobody hears of a change before it.
 - **World lease**: makes sure only one world server uses a database.

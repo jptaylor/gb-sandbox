@@ -22,6 +22,7 @@ secret or lose data. A problem that takes unlikely steps to reach is a nit.
 - A plan in `plans/` not named `<YYYY-MM-DD>-<feature>.md`, or without a status of `draft`, `agreed` or
   `building`.
 - A setting whose name breaks the naming rule below, or that has a default in more than one place.
+- A guide that repeats another, or holds what most readers of it don't need.
 - A folder that imports something the table in `AGENTS.md` doesn't list.
 - A change players or operators would notice, with no note in `changelog/`.
 

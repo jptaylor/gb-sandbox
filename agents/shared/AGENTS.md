@@ -1,5 +1,9 @@
 # Shared agent code
 
-Tools, prompts and conversation logic used by more than one agent. Not an agent itself. Uses `packages/sdk`.
+What the voice and text agents both use unchanged. Code that needs to know which agent it is in belongs in that
+agent instead.
+
+- Tasks get their own module. It is given its world connection and limits, and never imports conversation code,
+  so tasks could run on their own one day.
 
 **Stub.** Nothing is built here yet.

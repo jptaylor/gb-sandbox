@@ -30,7 +30,7 @@ merge, and a release isn't a request to deploy.
 2. **Branch.** Stay on the current branch if it is for this work and hasn't merged. Otherwise
    `git switch --no-track --create <two-or-three-words> origin/main`. Unrelated work gets its own branch.
 3. **Guides.** For every folder in the diff, reread its `AGENTS.md` if it has one, the root
-   `AGENTS.md`, `GLOSSARY.md` and the pages in `docs` that cover it. Search the code for help text and
+   `AGENTS.md` and the pages in `docs` that cover it. Search `GLOSSARY.md` for the words you used. Search the code for help text and
    comments that say the same things. Fix whatever the change made untrue, and add any new project word
    to the glossary. Every folder in the diff is accounted for. If the work has a plan in `plans/`, tick
    off what this finishes. If the change breaks a rule that a guide states, ask the user which should

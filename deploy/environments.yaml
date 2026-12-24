@@ -16,16 +16,17 @@ defaults:
     GB_LOCAL_ADMIN_SESSIONS: false
   api:
     API_REQUIRE_TLS: true
-  agents: # the same as "voice, text, task"
+  voice, text:
     GB_WORLD_CALL_CAP_SECS: 6.0
     GB_WORLD_LINK_WAIT_SECS: 2.0
-  voice, text:
     GB_TASK_MAX_CORP_RUNS: 3
+    GB_TASK_MAX_SECS: 2700
+    GB_TASK_MAX_STEPS: 60
+    # For tasks that could carry on without the player. Not built, so they stop with the active session
+    # whichever way this is set.
+    GB_TASKS_OUTLIVE_SESSION: false
   voice:
     VOICE_LLM_SERVICE_TIER: priority
-  task:
-    TASK_MAX_SECS: 2700
-    TASK_MAX_STEPS: 60
 
 # Each secret, and the parts that need it.
 secrets:
@@ -34,12 +35,9 @@ secrets:
     AUTH_PASSWORD: [api]
     BETTER_AUTH_SECRET: [api]
     GB_INTROSPECTION_SECRET: [world, api]
-    GB_GRANT_SECRET: [world]
     GB_GATEWAY_TOKEN: [world, voice, text]
-    GB_TASK_TOKEN: [world, task]
-    TASK_LAUNCHER_SECRET: [voice, text, task]
   provided: # you get these from the provider
-    OPENAI_API_KEY: [voice, text, task]
+    OPENAI_API_KEY: [voice, text]
     DEEPGRAM_API_KEY: [voice]
 
 # ---------------------------------------------------------------- environments
@@ -75,9 +73,6 @@ dev:
     host: ssh
     address: ops@dev.example.com
     version: 1.0.0
-  task:
-    host: vercel
-    version: 1.0.0
 
 prod:
   protected: true # changes need the name typed out
@@ -95,7 +90,4 @@ prod:
     version: 1.0.0
   voice:
     host: pipecat-cloud
-    version: 1.0.0
-  task:
-    host: vercel
     version: 1.0.0

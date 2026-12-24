@@ -13,7 +13,7 @@ from gb.hosts import HOSTS
 ROOT = Path(__file__).resolve().parents[3]
 FILE = ROOT / "deploy" / "environments.yaml"
 
-AGENTS = ("voice", "text", "task")
+AGENTS = ("voice", "text")
 PARTS = ("world", "api", *AGENTS)  # also the order they deploy in
 RESERVED = ("defaults", "secrets")
 PART_KEYS = ("host", "address", "url", "version", "settings")
@@ -91,8 +91,8 @@ class _Loader(yaml.SafeLoader):
 
 
 def parts_in(group: object) -> tuple[str, ...]:
-    """The parts a group of defaults is for: one, several with commas, or every agent."""
-    return AGENTS if group == "agents" else tuple(n.strip() for n in str(group).split(","))
+    """The parts a group of defaults is for: one, or several with commas."""
+    return tuple(name.strip() for name in str(group).split(","))
 
 
 def closest(name: object, options: Iterable[str]) -> str:
