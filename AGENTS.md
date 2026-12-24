@@ -67,7 +67,6 @@ A **part** deploys on its own. **Uses** is the full list of what a folder may im
 | `deploy` | `environments.yaml`, secrets files, Compose, database and release files, and a guide for each vendor | |
 | `tests` | Tests that start several parts, without importing them, and load tests. A part's own tests live with it | `sdk` |
 | `docs` | The docs site, for people and agents. `gb up docs` serves it | `protocol` |
-| `design` | Design files | |
 | `plans` | Planned work. Git ignores it for now, because the repository is public. Never copy a plan's text into anything public | |
 <!-- #endregion where -->
 
