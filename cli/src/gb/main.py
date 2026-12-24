@@ -689,15 +689,24 @@ def db_backup(target: Target = "local") -> None:
     details, so look after it. Works today."""
     look = _look(target, "db backup")
     there = _ours(look.owner)
-    missing = [name for name in SETTINGS if name not in there]
-    if len(missing) == len(SETTINGS):
+    others = [name for name in SETTINGS if name not in there]
+    theirs = [name for name in others if compose.has_database(name, look.owner)]
+    missing = [name for name in others if name not in theirs]
+    if not there and not theirs:
         raise ConfigError(
             f"{target} has no databases yet.", hint=f"Create them with: {look.create(*missing)}"
+        )
+    if not there:
+        raise ConfigError(
+            f"gb didn't create the {' and '.join(theirs)} database there, so it won't save it.",
+            hint="Look at whose it is.",
         )
     with Steps("Save a backup") as steps, steps.run("Save a backup") as step:
         step.note = _save(target, look.owner)
     for name in missing:
         mark("needs you", f"the {name} database isn't created yet, so it isn't in there")
+    for name in theirs:
+        mark("needs you", f"gb didn't create the {name} database there, so it isn't in there")
 
 
 @db.command("restore")
@@ -833,10 +842,8 @@ class Look:
                 again = f"gb db migrate --target {self.target}"
                 error.hint = f"Give it the ones in that file with: {again}"
             elif any("permission denied for database" in line for line in error.log):
-                error.title = (
-                    f"The {name} database is closed, because a restore or reset was cut off."
-                )
-                error.hint = f"Open it with: {self.create(name)}"
+                error.title = f"The {name} database is closed. A restore or reset closes it."
+                error.hint = f"Wait if one is running. If it was cut off, use: {self.create(name)}"
             raise
 
 

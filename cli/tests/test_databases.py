@@ -437,7 +437,9 @@ def test_a_backup_leaves_out_a_database_someone_else_made(
     psql = ("exec", postgres, "psql", "--username=postgres", "--command")
     docker(*psql, "ALTER DATABASE api OWNER TO postgres")
     try:
-        [saved] = [backups.FOLDER / backup()]
+        result = CliRunner().invoke(app, ["db", "backup"])
+        assert "gb didn't create the api database" in result.output
+        [saved] = backups.FOLDER.iterdir()
         assert [file.name for file in saved.iterdir()] == ["world.dump"]
     finally:
         docker(*psql, "ALTER DATABASE api OWNER TO api_migrate")
