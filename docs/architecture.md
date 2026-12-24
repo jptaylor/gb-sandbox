@@ -65,11 +65,11 @@ flowchart TB
   world -- "Postgres" --> worlddb
 ```
 
-- **On `local`,** parts reach each other over plain HTTP and unencrypted WebSockets, all on your machine.
+- **On `local`,** everything here connects over plain HTTP and unencrypted WebSockets, all on your machine.
 - **Between the API and the world server,** the API connects by WebSocket to list and create characters. The world
   server calls back over HTTPS to check play tokens.
 - **Email** leaves the API over SMTP.
-- **WebRTC** is the plan for voice, because it carries live audio well. It gets settled when the voice agent is built.
+- **WebRTC** is the likely choice for voice, because it carries live audio well.
 
 ## From sign-in to sign-off
 
