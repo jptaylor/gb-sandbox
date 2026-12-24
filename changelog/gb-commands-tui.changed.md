@@ -1,1 +1,1 @@
-`gb env check`, `gb env show` and `gb deploy --dry-run` replace `gb check`, `gb config` and `gb plan`, and commands that aren't built yet now fail
+`gb env check`, `gb env show`, `gb deploy --dry-run`, `gb tui` and `gb play terminal` replace `gb check`, `gb config`, `gb plan`, `gb dashboard` and `gb play tui`

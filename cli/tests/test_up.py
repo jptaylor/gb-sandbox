@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -38,7 +39,19 @@ class Docker:
         return json.loads(file.read_text())["State"] if file.exists() else "gone"
 
     def ends(self, code: int) -> None:
-        (self.home / "state.json").write_text(json.dumps({"State": "exited", "ExitCode": code}))
+        whole = self.home / "state.test"
+        whole.write_text(json.dumps({"State": "exited", "ExitCode": code}))
+        whole.replace(self.home / "state.json")
+
+    def is_slow(self, command: str) -> None:
+        (self.home / f"{command}.is-slow").touch()
+
+    def still_runs(self, command: str) -> bool:
+        try:
+            os.kill(int((self.home / f"{command}.pid").read_text()), 0)
+        except ProcessLookupError:
+            return False
+        return True
 
     def fails(self, command: str, message: str) -> None:
         (self.home / f"{command}.fails").write_text(message)
@@ -209,7 +222,7 @@ def test_ctrl_c_stops_the_docs(docker: Docker, terminal: Callable[..., Terminal]
 def test_a_second_ctrl_c_stops_them_at_once(
     docker: Docker, terminal: Callable[..., Terminal]
 ) -> None:
-    (docker.home / "stop.is-slow").touch()
+    docker.is_slow("stop")
     screen = terminal("up", "docs", "--attach")
     screen.shows("leave it running")
     screen.press(CTRL_C)
@@ -217,6 +230,38 @@ def test_a_second_ctrl_c_stops_them_at_once(
     screen.press(CTRL_C)
     assert screen.exit_code() == 0
     assert docker.calls[-1] == "kill"
+
+
+def test_leaning_on_ctrl_c_still_stops_them(
+    docker: Docker, terminal: Callable[..., Terminal]
+) -> None:
+    docker.is_slow("stop")
+    screen = terminal("up", "docs", "--attach")
+    screen.shows("leave it running")
+    with suppress(OSError):  # it may have ended before the last press
+        for _ in range(6):
+            screen.press(CTRL_C)
+            time.sleep(0.05)
+    assert screen.exit_code() == 0
+    assert docker.state == "exited"
+
+
+def test_an_arrow_key_is_not_d(docker: Docker, terminal: Callable[..., Terminal]) -> None:
+    screen = terminal("up", "docs", "--attach")
+    screen.shows("leave it running")
+    screen.press(b"\x1b[D")
+    time.sleep(0.3)
+    screen.press(CTRL_C)
+    assert screen.exit_code() == 0
+    assert docker.state == "exited"
+
+
+def test_it_says_when_it_joins_docs_that_already_run(
+    docker: Docker, terminal: Callable[..., Terminal]
+) -> None:
+    gb("up", "docs")
+    screen = terminal("up", "docs", "--attach")
+    screen.shows("though it was already running")
 
 
 def test_d_leaves_the_docs_running(docker: Docker, terminal: Callable[..., Terminal]) -> None:
@@ -235,6 +280,46 @@ def test_closing_the_terminal_leaves_nothing_running(
     screen.shows("leave it running")
     os.close(screen.screen)
     assert eventually(lambda: docker.state == "exited")
+
+
+def test_closing_the_terminal_while_they_start_leaves_nothing_running(
+    docker: Docker, terminal: Callable[..., Terminal]
+) -> None:
+    docker.is_slow("up")
+    screen = terminal("up", "docs", "--attach")
+    screen.shows("waiting until they answer")
+    assert eventually(lambda: docker.state == "running")
+    os.close(screen.screen)
+    assert eventually(lambda: docker.state == "exited")
+    assert not docker.still_runs("up")
+
+
+@pytest.mark.parametrize(
+    ("command", "shown", "child"),
+    [("logs docs", "hello from the docs", "logs"), ("up docs", "Build the docs", "build")],
+)
+def test_closing_the_terminal_leaves_no_docker_command_behind(
+    docker: Docker, terminal: Callable[..., Terminal], command: str, shown: str, child: str
+) -> None:
+    gb("up", "docs")
+    if child == "build":
+        docker.is_slow("build")
+        (docker.home / "build.pid").unlink()
+    screen = terminal(*command.split())
+    screen.shows(shown)
+    assert eventually((docker.home / f"{child}.pid").exists)
+    os.close(screen.screen)
+    assert eventually(lambda: not docker.still_runs(child))
+
+
+def test_docs_that_outlive_their_logs_are_reported(
+    docker: Docker, terminal: Callable[..., Terminal]
+) -> None:
+    screen = terminal("up", "docs", "--attach")
+    screen.shows("hello from the docs")
+    os.kill(int((docker.home / "logs.pid").read_text()), signal.SIGKILL)
+    assert screen.exit_code() == 1
+    assert "still running" in screen.seen
 
 
 def test_gb_down_elsewhere_ends_it_normally(

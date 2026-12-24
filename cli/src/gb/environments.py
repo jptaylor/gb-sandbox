@@ -25,6 +25,10 @@ PART_KEYS = ("host", "address", "url", "version", "settings")
 type Scalar = str | int | float | bool
 
 
+CORRECT = "Correct the file, then check it with: gb env check"
+RESTORE = "Put back the last version with: git restore deploy/environments.yaml"
+
+
 class ConfigError(Exception):
     """Something to fix, with every problem found rather than only the first."""
 
@@ -32,7 +36,8 @@ class ConfigError(Exception):
         self,
         title: str,
         problems: Iterable[str] = (),
-        hint: str = "",
+        *,
+        hint: str,  # what to do about it
         log: Iterable[str] = (),  # the last lines of whatever failed
     ):
         super().__init__(title)
@@ -70,7 +75,10 @@ class Environment:
         wanted = list(names) or list(self.parts)
         for name in wanted:
             if name not in PARTS:
-                raise ConfigError(f'There is no part called "{name}".{closest(name, PARTS)}')
+                raise ConfigError(
+                    f'There is no part called "{name}".{closest(name, PARTS)}',
+                    hint=f"Choose from {', '.join(PARTS)}.",
+                )
             if name not in self.parts:
                 raise ConfigError(
                     f"{self.name} doesn't run {name}.",
@@ -135,22 +143,24 @@ class Config:
         if not self.names:
             problems.append("no environments are defined")
         if problems:
-            raise ConfigError("deploy/environments.yaml has problems.", problems)
+            raise ConfigError("deploy/environments.yaml has problems.", problems, hint=CORRECT)
 
     @staticmethod
     def _read(path: Path) -> dict[str, Any]:
         try:
             data = yaml.load(path.read_text(), Loader=_Loader)  # noqa: S506 (a SafeLoader)
         except FileNotFoundError:
-            raise ConfigError("deploy/environments.yaml is missing.") from None
+            raise ConfigError("deploy/environments.yaml is missing.", hint=RESTORE) from None
         except yaml.MarkedYAMLError as error:
             mark = error.problem_mark
             where = f"line {mark.line + 1}: " if mark else ""
             raise ConfigError(
-                "deploy/environments.yaml isn't valid YAML.", [f"{where}{error.problem}"]
+                "deploy/environments.yaml isn't valid YAML.",
+                [f"{where}{error.problem}"],
+                hint=CORRECT,
             ) from None
         if not isinstance(data, dict):
-            raise ConfigError("deploy/environments.yaml is empty.")
+            raise ConfigError("deploy/environments.yaml is empty.", hint=RESTORE)
         return data
 
     def _secrets(self, problems: list[str]) -> dict[str, Secret]:
@@ -251,7 +261,9 @@ class Config:
             self._check_database(name, DATABASES[database], parts, problems)
         self._check_reachable(parts, problems)
         if problems:
-            raise ConfigError(f"{name} has problems in deploy/environments.yaml.", problems)
+            raise ConfigError(
+                f"{name} has problems in deploy/environments.yaml.", problems, hint=CORRECT
+            )
         return Environment(
             name, protected, _with_addresses(parts, from_source), database, from_source
         )

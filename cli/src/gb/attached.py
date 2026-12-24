@@ -9,7 +9,7 @@ import termios
 import time
 import tty
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext, suppress
 from types import FrameType
 
 from rich.live import Live
@@ -28,21 +28,76 @@ class Interrupted(BaseException):
     """Ctrl+C, or a request to end. Not an Exception, so that nothing handles it by accident."""
 
 
-def run(services: Sequence[str], start: Callable[[], None]) -> None:
-    """Start them, show their logs, and stop them on Ctrl+C or when the terminal closes."""
-    with _signals(services):
-        try:
-            start()
-            keys = Text.assemble(
-                ("Ctrl+C", "bold cyan"), " stop    ", ("d", "bold cyan"), " leave it running"
-            )
-            if _show(services, keys):
-                mark("done", "Still running in the background. Stop it with: gb down")
-                return
-        except Interrupted:
-            _stop(services)
+class HungUp(BaseException):
+    """The terminal has gone."""
+
+
+class Signals:
+    """Turns signals into exceptions, but never so many that stopping gets interrupted too."""
+
+    def __init__(self) -> None:
+        self.presses = 0
+        self.gone = False
+
+    def interrupt(self, number: int, frame: FrameType | None) -> None:
+        self.presses += 1
+        if self.presses <= 2 and not self.gone:
+            raise Interrupted
+
+    def hang_up(self, number: int, frame: FrameType | None) -> None:
+        if self.gone:
             return
-    _say_why(services)
+        self.gone = True
+        # Printing to a closed terminal fails, and tidying up on the way out prints.
+        nowhere = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(nowhere, sys.stdout.fileno())
+        os.dup2(nowhere, sys.stderr.fileno())
+        raise HungUp
+
+    @contextmanager
+    def caught(self) -> Iterator[None]:
+        handlers = {
+            signal.SIGINT: self.interrupt,
+            signal.SIGTERM: self.interrupt,
+            signal.SIGHUP: self.hang_up,
+        }
+        before = {number: signal.signal(number, handler) for number, handler in handlers.items()}
+        try:
+            yield
+        finally:
+            for number, handler in before.items():
+                signal.signal(number, handler)
+
+
+def run(services: Sequence[str], start: Callable[[], bool]) -> None:
+    """Start them, show their logs, and stop them on Ctrl+C or when the terminal closes. `start`
+    says whether they were running already."""
+    signals = Signals()
+    with signals.caught():
+        try:
+            try:
+                _stay(services, start())
+            except Interrupted:
+                _stop(services, at_once=signals.presses > 1)
+        except Interrupted:
+            compose.kill(services)
+            mark("done", "Stopped at once")
+        except (HungUp, OSError, SystemExit):  # nobody can see this any more
+            compose.stop_later(services)
+            raise SystemExit(1) from None
+
+
+def _stay(services: Sequence[str], joined: bool) -> None:
+    keys = Text.assemble(
+        ("Ctrl+C", "bold cyan"),
+        " stop, though it was already running    " if joined else " stop    ",
+        ("d", "bold cyan"),
+        " leave it running",
+    )
+    if _show(services, keys):
+        mark("done", "Still running in the background. Stop it with: gb down")
+    else:
+        _say_why(services)
 
 
 def follow(services: Sequence[str]) -> None:
@@ -72,12 +127,12 @@ def _show(
             if keyboard is not None:
                 ready.register(keyboard, selectors.EVENT_READ)
             footer = Live(keys, console=out, transient=True, auto_refresh=False)
-            with footer if keyboard is not None and out.is_terminal else _nothing():
+            with footer if keyboard is not None and out.is_terminal else nullcontext():
                 while True:
                     for key, _ in ready.select():
                         data = os.read(key.fd, 65536)
                         if key.fd == keyboard:
-                            if LEAVE in data.lower():
+                            if data.lower() == LEAVE:  # arrow keys and pasted text can contain it
                                 return True
                             if not data:
                                 ready.unregister(key.fd)
@@ -100,52 +155,38 @@ def _print(line: str, services: Sequence[str], width: int) -> None:
     out.print(Text.assemble((f"{service:<{width}} │ ", colour), Text.from_ansi(text)))
 
 
-def _stop(services: Sequence[str]) -> None:
+def _stop(services: Sequence[str], at_once: bool) -> None:
+    if at_once:
+        raise Interrupted
     out.print()
     name = f"Stop {' and '.join(services)}"
-    try:
-        with Steps(name) as steps, steps.run(name) as step:
-            step.note = "Ctrl+C again to stop at once"
-            compose.stop(services)
-            step.note = "data kept"
-    except Interrupted:
-        compose.kill(services)
-        mark("done", "Stopped at once")
+    with Steps(name) as steps, steps.run(name) as step:
+        step.note = "Ctrl+C again to stop at once"
+        compose.stop(services)
+        step.note = "data kept"
 
 
 def _say_why(services: Sequence[str]) -> None:
     """The logs ended without us. `gb down` removes the containers, so give it a moment to."""
     for _ in range(6):
         left = {name: found for name in services if (found := compose.container(name))}
-        if all(found.exit_code in ASKED_TO_STOP for found in left.values()):
+        if not any(
+            found.running or found.exit_code not in ASKED_TO_STOP for found in left.values()
+        ):
             mark("done", "Stopped from somewhere else, such as gb down")
             return
         time.sleep(0.5)
     names = " and ".join(left)
+    if any(found.running for found in left.values()):
+        raise ConfigError(
+            f"The logs of {names} ended, but it's still running.",
+            hint=f"See them again with: gb logs {' '.join(left)}\nStop it with: gb down",
+        )
     raise ConfigError(
         f"{names} stopped without being asked to.",
         [f"{name} ended with code {found.exit_code}" for name, found in left.items()],
         hint=f"Its last lines are above. Start it again with: gb up {' '.join(left)} --attach",
     )
-
-
-@contextmanager
-def _signals(services: Sequence[str]) -> Iterator[None]:
-    def interrupt(number: int, frame: FrameType | None) -> None:
-        raise Interrupted
-
-    def hang_up(number: int, frame: FrameType | None) -> None:
-        # The terminal has gone, so printing would fail. Stop them and leave at once.
-        compose.abandon(services)
-        os._exit(1)
-
-    handlers = {signal.SIGINT: interrupt, signal.SIGTERM: interrupt, signal.SIGHUP: hang_up}
-    before = {number: signal.signal(number, handler) for number, handler in handlers.items()}
-    try:
-        yield
-    finally:
-        for number, handler in before.items():
-            signal.signal(number, handler)
 
 
 @contextmanager
@@ -160,9 +201,5 @@ def _keyboard(wanted: bool) -> Iterator[int | None]:
         tty.setcbreak(keyboard)
         yield keyboard
     finally:
-        termios.tcsetattr(keyboard, termios.TCSADRAIN, before)
-
-
-@contextmanager
-def _nothing() -> Iterator[None]:
-    yield
+        with suppress(termios.error):  # the terminal may have gone
+            termios.tcsetattr(keyboard, termios.TCSADRAIN, before)

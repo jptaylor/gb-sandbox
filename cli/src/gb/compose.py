@@ -13,10 +13,6 @@ FILE = ROOT / "deploy" / "compose" / "local.yaml"
 DOCS = "docs"
 KEPT = 8  # lines of output worth showing when something fails
 
-# Commands under way. They run outside the terminal's reach, so that Ctrl+C comes only to `gb`,
-# which then decides what to stop.
-_running: set[subprocess.Popen[bytes]] = set()
-
 
 @dataclass(frozen=True)
 class Container:
@@ -93,10 +89,8 @@ def kill(services: Iterable[str]) -> None:
     _run("kill", *services)
 
 
-def abandon(services: Iterable[str]) -> None:
+def stop_later(services: Iterable[str]) -> None:
     """Stop them without waiting, for when `gb` itself is about to go."""
-    for process in list(_running):
-        close(process)
     subprocess.Popen(
         _command("stop", *services),
         stdin=subprocess.DEVNULL,
@@ -113,7 +107,6 @@ def down() -> None:
 
 def close(process: subprocess.Popen[bytes]) -> None:
     """End a command, whether or not it has finished."""
-    _running.discard(process)
     if process.poll() is None:
         process.terminate()
         try:
@@ -131,20 +124,18 @@ def _command(*args: str) -> list[str]:
 
 def _open(*args: str, errors: int = subprocess.STDOUT) -> subprocess.Popen[bytes]:
     try:
-        process = subprocess.Popen(
+        return subprocess.Popen(
             _command(*args),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=errors,
-            start_new_session=True,
+            start_new_session=True,  # Ctrl+C comes only to `gb`, which decides what to stop
         )
     except FileNotFoundError:
         raise ConfigError(
             "gb needs Docker, which isn't installed.",
             hint="Get it from https://docs.docker.com/get-docker/ and run this again.",
         ) from None
-    _running.add(process)
-    return process
 
 
 def _run(*args: str, said: Callable[[str], None] = lambda line: None) -> None:
@@ -193,4 +184,8 @@ def _explain(lines: list[str]) -> ConfigError:
         return ConfigError(
             "Docker has run out of disk space.", hint="See what is using it with: docker system df"
         )
-    return ConfigError("Docker couldn't do that.", log=lines or ["Docker gave no reason."])
+    return ConfigError(
+        "Docker couldn't do that.",
+        hint="Fix what Docker says is wrong, then run this again.",
+        log=lines or ["Docker gave no reason."],
+    )

@@ -119,22 +119,17 @@ def problem(error: ConfigError) -> None:
         err.print(f"Error: {escape(error.title)}")
         for line in error.problems:
             err.print(f"  • {escape(line)}")
-        if error.hint:
-            err.print(escape(error.hint))
+        err.print(escape(error.hint))
         for line in error.log:
             err.print(f"  | {escape(line)}")
         return
     parts: list[RenderableType] = [Text(f"• {line}") for line in error.problems]
-    if error.hint:
-        fix = Table.grid(padding=(0, 2))
-        fix.add_row(Text("Fix", "dim"), Text(error.hint))
-        parts += [Text(), fix] if parts else [fix]
+    fix = Table.grid(padding=(0, 2))
+    fix.add_row(Text("Fix", "dim"), Text(error.hint))
+    parts += [Text(), fix] if parts else [fix]
     if error.log:
         parts += [Text("\nLast lines", "dim"), *(Text(f"  {line}", "red") for line in error.log)]
     heading = f"[bold red]{escape(error.title)}[/]"
-    if not parts:
-        err.print(f"[red]×[/]  {heading}")
-        return
     width = min(err.width, WIDEST)
     # Without soft_wrap, long lines fold inside the box instead of breaking it.
     panel = Panel(

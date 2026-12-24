@@ -8,6 +8,7 @@ game are stubs that say what they would do, then fail.
 """
 
 import json
+import signal
 import sys
 from collections.abc import Iterable
 from typing import Annotated, Literal
@@ -46,6 +47,7 @@ RUN = "Run it on this machine"
 ENV = "Look at an environment"
 SHIP = "Deploy"
 GAME = "Operate the game"
+EXAMPLE = "Write it like this: '{\"limit\": 5}'"
 
 app.add_typer(environments, name="env", rich_help_panel=ENV)
 app.add_typer(db, name="db", rich_help_panel=GAME)
@@ -70,14 +72,19 @@ def confirm(env: Environment, action: str, given: str | None, always: bool = Fal
     if not (env.protected or always) or given == env.name:
         return
     if given is not None:
-        raise ConfigError(f'--confirm says "{given}", but the target is {env.name}.')
+        raise ConfigError(
+            f'--confirm says "{given}", but the target is {env.name}.',
+            hint="Pass the same name to both.",
+        )
     if not sys.stdin.isatty():
         raise ConfigError(
             f"This will {action} on {env.name}, so it needs confirming.",
             hint=f"Add --confirm {env.name} to go ahead.",
         )
     if typer.prompt(f'Type "{env.name}" to {action}') != env.name:
-        raise ConfigError("Names didn't match. Nothing was changed.")
+        raise ConfigError(
+            "Names didn't match. Nothing was changed.", hint=f"Run it again and type {env.name}."
+        )
 
 
 def ready(config: Config, env: Environment, names: Iterable[str], own: bool = False) -> list[Part]:
@@ -91,7 +98,10 @@ def ready(config: Config, env: Environment, names: Iterable[str], own: bool = Fa
 
 def database(env: Environment) -> Database:
     if not env.database:
-        raise ConfigError(f"{env.name} has no database.")
+        raise ConfigError(
+            f"{env.name} has no database.",
+            hint=f"Set database under {env.name} in deploy/environments.yaml.",
+        )
     return DATABASES[env.database]
 
 
@@ -148,7 +158,8 @@ def up(
         commands([(f"gb logs {compose.DOCS}", "Follow the logs"), ("gb down", "Stop everything")])
 
 
-def _start_docs() -> None:
+def _start_docs() -> bool:
+    """Also says whether they were running already."""
     with Steps("Build the docs", "Start the docs") as steps:
         with steps.run("Build the docs") as step:
             compose.build(compose.DOCS, lambda line: setattr(step, "note", line))
@@ -159,6 +170,7 @@ def _start_docs() -> None:
             step.note = (
                 f"{'already running' if untouched else 'ready'} at http://localhost:{docs.port}"
             )
+    return untouched
 
 
 def _up_game(parts: list[str]) -> None:
@@ -346,7 +358,9 @@ def logs(
         stub("the game" if compose.DOCS in wanted else "")
         out.print()
     if target != "local":
-        raise ConfigError("The docs run only on local.")
+        raise ConfigError(
+            "The docs run only on local.", hint="Leave out docs, or leave out --target."
+        )
     attached.follow([compose.DOCS])
 
 
@@ -381,9 +395,14 @@ def deploy(
 ) -> None:
     """Deploy one or more parts at the versions in environments.yaml."""
     if parts and everything:
-        raise ConfigError("Name the parts to deploy or pass --all, not both.")
+        raise ConfigError(
+            "Parts and --all can't go together.", hint="Name the parts to deploy, or pass --all."
+        )
     if not (parts or everything or dry_run):
-        raise ConfigError("Name the parts to deploy, or pass --all.")
+        raise ConfigError(
+            "Nothing was chosen to deploy.",
+            hint=f"Name any of {', '.join(PARTS)}, or pass --all.",
+        )
     config = Config()
     env = config.environment(target)
     _remote(env)
@@ -445,9 +464,9 @@ def call(
     try:
         value = json.loads(body)
     except ValueError as error:
-        raise ConfigError(f"The input isn't valid JSON: {error}.") from None
+        raise ConfigError(f"The input isn't valid JSON: {error}.", hint=EXAMPLE) from None
     if not isinstance(value, dict):
-        raise ConfigError("The input should be a JSON object, such as '{\"limit\": 5}'.")
+        raise ConfigError("The input isn't a JSON object.", hint=EXAMPLE)
     _operate(target, f"call {name}", [f"send {name} to the world server"], confirm_target)
 
 
@@ -489,7 +508,10 @@ def db_reset(
 ) -> None:
     """Delete all data and start again. Always asks first, and never runs on a protected one."""
     if Config().environment(target).protected:
-        raise ConfigError(f"{target} is protected, so its data can't be reset.")
+        raise ConfigError(
+            f"{target} is protected, so its data can't be reset.",
+            hint="Reset another environment with --target.",
+        )
     steps = ["stop everything", "delete both databases", *_database(target).create]
     steps.append("migrate and create the first world")
     _operate(target, "db reset", steps, confirm_target, destructive=True, own=True)
@@ -520,6 +542,10 @@ def _operate(
 
 
 def main() -> None:
+    # Unwind when asked to end or when the terminal closes, so no Docker command is left behind.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(number) is signal.SIG_DFL:  # `nohup` ignores one on purpose
+            signal.signal(number, lambda number, frame: sys.exit(128 + number))
     try:
         checkout.hand_over()
         if sys.argv[1:] in ([], ["--help"]):

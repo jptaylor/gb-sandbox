@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from gb import env_files
@@ -46,7 +47,8 @@ def test_a_stub_never_looks_like_a_success(command: str) -> None:
 def test_a_deploy_needs_a_target(command: str) -> None:
     result = CliRunner().invoke(app, command.split())
     assert result.exit_code == 2
-    assert "--target" in result.output
+    # GitHub gets colours, and their codes can fall in the middle of a word.
+    assert "--target" in Text.from_ansi(result.output).plain
 
 
 @pytest.mark.parametrize(
