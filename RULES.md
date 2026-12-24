@@ -50,12 +50,12 @@ copying it: to `agents/shared` for agents, `packages/sdk` for Python that talks 
 
 - Look for: a function that does the same job as another under a different name.
 
-**Game state changes only through commands, the heartbeat and lost connections.** Operators use commands too: `gb call`,
-not the database.
+**Game state changes only through commands, the heartbeat, and lost connections or task leases.** Operators use commands
+too: `gb call`, not the database.
 
 **Only the heartbeat moves game time.** It belongs to the world server. Anything that takes time saves when it is due,
-in game time, with the thing it belongs to. The current game time is saved too. The heartbeat acts on it, then everyone
-who may know is told. Real time is only for the world outside the game: sign-ins, connections, task leases and limits,
+in game time, with the thing it belongs to. The heartbeat acts on it, then everyone who may know is told. The current
+game time is saved too. Real time is only for the world outside the game: sign-ins, connections, task leases and limits,
 and logs.
 
 - Look for: the system clock, a sleep, a timer or a cron job used for something in the game, a due time kept only in
