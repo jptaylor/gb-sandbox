@@ -56,15 +56,18 @@ newer. Clients are standalone, so they aren't covered here.
 [uv](https://docs.astral.sh/uv/) manages the Python packages, and [pnpm](https://pnpm.io) the JavaScript ones. Each
 project's `pyproject.toml` or `package.json` lists what it needs, and its lockfile has the exact versions.
 
-The rest of this section takes them in order of importance.
+The rest of this section takes them in order of importance. Each starts with what it is, then what it's for. The table
+says which of that is still only planned.
 
 ### The protocol
 
-`packages/protocol` is the list of what the parts can say to each other about the game: each message's name, what
-it carries and what can come back. It's definitions, not a program. It doesn't run anywhere, and it holds no game rules.
+**What it is:** a TypeScript package of Zod schemas, one for each message, in `packages/protocol`. A schema says what
+the message is called, what it carries and what can come back. Other code imports the package, and it never runs on its
+own.
 
-It matters most because the parts deploy separately, so the messages are all they have in common. If the protocol has no
-message for something, an agent can't ask the world server for it. That's why a new feature usually starts there.
+**What it's for:** letting parts that deploy separately understand each other. It's the list of everything they can say
+to each other about the game, so if it has no message for something, an agent can't ask the world server for it. That's
+why a new feature usually starts here. It holds no game rules.
 
 It has two halves, each with its own version:
 
@@ -138,8 +141,11 @@ client, and one to the world server. Apart from the audio, everything on those t
 
 ### The world server
 
-`server/world` is the only code that knows the rules. Everything else asks it, so each price, limit and
-chance is written once, here.
+**What it is:** a TypeScript program on Node.js, in `server/world`. It runs as one long-lived process with its own
+Postgres database, and agents and the API connect to it over WebSockets.
+
+**What it's for:** running the game. It's the only code that knows the rules. Everything else asks it, so each price,
+limit and chance is written once, here.
 
 - **It acts on** commands, and on its own heartbeat, which finishes anything that takes time. It also tidies up after a
   lost connection or an expired task lease.
@@ -151,8 +157,11 @@ steps.
 
 ### The Python SDK
 
-`packages/sdk` is how Python code plays the game. Without it, the agents, `gb` and the tests would each need
-their own code to connect.
+**What it is:** a Python package, in `packages/sdk`. It has a Pydantic model for each message and a WebSocket client
+that sends and receives them.
+
+**What it's for:** letting Python code play the game. Without it, the agents, `gb` and the tests would each need their
+own code to connect.
 
 - **It connects** to the world server, sends commands and queries, and hears what changed.
 - **Part of it is generated** from the protocol, so Python can't disagree with the messages. Nobody edits that part.
@@ -161,7 +170,11 @@ their own code to connect.
 
 ### The agents
 
-An agent turns talk into commands, and patches and events back into talk. The code is in three folders:
+**What they are:** two Python programs built on Pipecat, one for voice and one for text, and a Python package they
+share.
+
+**What they're for:** turning what the player says into commands, and patches and events back into conversation. The
+code is in three folders:
 
 | Folder | What goes there |
 |---|---|
@@ -174,15 +187,21 @@ through the SDK, and a few, such as the volume, are the agent's own business. No
 
 ### The API
 
-`server/api` is everything before play. It knows who someone is, but nothing about the game: it asks the world server
-for their characters, then starts an agent with a play token. After that it's out of the way, except to confirm that
-the token is still good.
+**What it is:** a TypeScript web server on Node.js, in `server/api`. It uses Hono to answer HTTPS requests and Better
+Auth for sign-in, and has its own Postgres database.
+
+**What it's for:** everything before play. It knows who someone is, but nothing about the game: it asks the world
+server for their characters, then starts an agent with a play token. After that it's out of the way, except to confirm
+that the token is still good.
 
 ### gb and the settings
 
-`cli` and `deploy` run the game rather than being part of it. `deploy/environments.yaml` says where each part runs and
-with which settings. `gb` turns that into the environment variables each part reads, so no part ever opens the file.
-See [Environments](/environments).
+**What they are:** `cli` is a Python command-line program built with Typer. `deploy` holds the files it reads, mostly
+YAML.
+
+**What they're for:** running the game, rather than being part of it. `deploy/environments.yaml` says where each part
+runs and with which settings. `gb` turns that into the environment variables each part reads, so no part ever opens the
+file. See [Environments](/environments).
 
 ### TODO
 
