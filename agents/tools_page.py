@@ -1,4 +1,4 @@
-"""Writes the docs' lists of tools from the agents' own code, so nobody has to keep it up to date.
+"""Writes the docs' lists of tools from the agents' own code, so nobody has to keep them up to date.
 
     uv run --project agents agents/tools_page.py
 
@@ -19,6 +19,7 @@ from gb_text.tools import TOOLS as TEXT_TOOLS
 from gb_voice.tools import TOOLS as VOICE_TOOLS
 
 GENERATED = Path(__file__).parents[1] / "docs" / "generated"
+# After renaming or removing one, delete its old tools-<name>.md and fix the page that includes it.
 AGENTS = {"Voice": VOICE_TOOLS, "Text": TEXT_TOOLS, "Tasks": TASK_TOOLS}
 
 
