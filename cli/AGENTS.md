@@ -29,8 +29,9 @@ and then `prod`. The world server deploys first and rolls back last.
 Each part's `host` picks a module in `src/gb/hosts/`. Pipecat Cloud runs only `voice`, and reaches the world
 server over the internet, so that needs a `wss://` address.
 
-An environment's `database` picks a module in `src/gb/databases/`. Keep a provider's name out of all other code.
-`docs/environments.md` has the logins and setup.
+An environment's `database` is `docker`, which `gb` runs, or `external`, any Postgres whose owner's address is in
+`GB_DB_OWNER_URL`. `gb` never names or sets up a database provider: follow its guide in `deploy/vendor/`.
+`docs/environments.md` has the logins.
 
 ## Layout
 

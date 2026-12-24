@@ -61,7 +61,7 @@ A **part** deploys on its own. **Uses** is the full list of what a folder may im
 | `packages/protocol` | Every message the parts send each other | |
 | `packages/sdk` | Python library for the game, partly generated from the protocol | `protocol` |
 | `cli` | `gb`, the command that sets up, deploys and operates all of it | `sdk` |
-| `deploy` | `environments.yaml`, secrets files, Compose, database and release files | |
+| `deploy` | `environments.yaml`, secrets files, Compose, database and release files, and a guide for each vendor | |
 | `tests` | Tests that start several parts, without importing them. A part's own tests live with it | `sdk` |
 | `docs` | The docs site, for people and agents. `gb up docs` serves it | `protocol` |
 | `design` | Design files | |

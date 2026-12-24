@@ -4,10 +4,10 @@ To add one, write a module with a Database in it and list it here. Parts only se
 address.
 """
 
-from gb.databases import docker, neon
+from gb.databases import docker, external
 from gb.databases.base import Database
 
-DATABASES: dict[str, Database] = {spec.name: spec for spec in (docker.SPEC, neon.SPEC)}
+DATABASES: dict[str, Database] = {spec.name: spec for spec in (docker.SPEC, external.SPEC)}
 
 # The parts with a database, and the name each one reads its address from.
 SETTINGS = {"world": "GB_DATABASE_URL", "api": "API_DATABASE_URL"}

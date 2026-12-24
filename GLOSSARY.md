@@ -206,6 +206,7 @@ _Avoid_ are older or looser names for the same thing.
 - **Target**: the environment a command acts on.
 - **Protected**: an environment that asks for its name before a change.
 - **Host**: where a part runs, such as `docker` or `pipecat-cloud`.
+- **Vendor**: an outside service that a coding agent sets up for an environment, by following its guide in `deploy/vendor`.
 - **Changelog note**: one branch's short lines about what it changed.
 - **Release**: a numbered version of the whole game, made from every change since the last one. Putting it somewhere is a deploy.
 - **Plan**: a short file about a piece of work: its goal, decisions and steps.

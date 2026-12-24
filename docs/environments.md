@@ -7,7 +7,7 @@ An environment is one complete copy of the game. There are three.
 | World server and API | Docker, on your machine | Docker, on a server reached over SSH |
 | Voice agent | Docker, on your machine | Pipecat Cloud |
 | Text agent | Docker, on your machine | Doesn't run |
-| Databases | Postgres in Docker | [Neon](https://neon.com) |
+| Databases | Postgres in Docker | Any Postgres you choose. See [Using Neon](#using-neon) |
 | Email | Caught by Mailpit, never sent | TODO: choose a service |
 
 `prod` is protected: a command that changes it asks you to type its name first.
@@ -53,8 +53,8 @@ for one part.
 
 ## Databases
 
-The world server and the API each have a Postgres database. `local` runs Postgres in Docker, and `dev` and `prod`
-use [Neon](https://neon.com). Parts don't know which: each gets one ordinary Postgres address.
+The world server and the API each have a Postgres database. On `local`, `gb` runs Postgres in Docker. Anywhere else it
+can be any Postgres: put its owner's address in `GB_DB_OWNER_URL`, and `gb` does the rest with three kinds of login.
 
 | Login | Can | Who has it |
 |---|---|---|
@@ -62,26 +62,20 @@ use [Neon](https://neon.com). Parts don't know which: each gets one ordinary Pos
 | Migrating, `world_migrate` or `api_migrate` | Change the structure | `gb`, while it migrates |
 | Owner | Create the databases and logins | `gb` |
 
-### Set up Neon for an environment
+### Using Neon
 
-1. Create one Neon project for the environment, in the same region as its world server.
-2. Run `gb setup --target <name>`. It makes the passwords for the running and migrating logins.
-3. Copy the owner's direct connection string from Neon, not the pooled one, into `GB_DB_OWNER_URL` in
-   `deploy/.env.<name>`.
-4. Run `gb check --target <name>`.
+We recommend [Neon](https://neon.com) for `dev` and `prod`. It's ordinary Postgres that someone else keeps running, and
+nothing in the game depends on it.
 
-### Move off Neon
+To get started, create a Neon account, then ask your coding agent:
 
-1. Add a module in `cli/src/gb/databases/` for the new place, listed in its `__init__.py`. For another managed
-   Postgres, copying `neon.py` and changing its words is enough.
-2. Stop the world and API containers on their server, so that nothing changes after the backup. `gb` can't do
-   that yet. Then run `gb db backup --target <name>`.
-3. Change `database:` for that environment and put the new owner's address in `GB_DB_OWNER_URL`.
-4. Run `gb db restore <backup> --target <name>`. It creates the databases and logins first.
-5. Run `gb deploy world api --target <name>`. Containers keep the address they were created with, so restarting
-   the old ones would go back to Neon.
+> Set up Neon for dev
 
-No part's code changes.
+It follows the guide in `deploy/vendor/neon`: it creates the project, puts the address in `deploy/.env.dev` and checks
+the result. It asks before creating anything.
+
+> [!NOTE] TODO
+> The guide is a first draft that nobody has run yet.
 
 ## The whole file
 
