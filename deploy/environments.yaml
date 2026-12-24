@@ -13,6 +13,7 @@ defaults:
     GB_RATE_LIMIT: 40/20
     GB_RESUME_GRACE_MS: 60000
   world, api: # both read these
+    GB_ENV: production # development allows world resets, and migrates at startup
     GB_LOCAL_ADMIN_SESSIONS: false
   api:
     API_REQUIRE_TLS: true
@@ -28,23 +29,26 @@ defaults:
   voice:
     VOICE_LLM_SERVICE_TIER: priority
 
-# Each secret, and the parts that need it.
+# Each secret, and who reads it. `only` names the environments that need it.
 secrets:
   generated: # `setup` creates these
     WORLD_PASSWORD: [world]
     AUTH_PASSWORD: [api]
     BETTER_AUTH_SECRET: [api]
     GB_INTROSPECTION_SECRET: [world, api]
+    GB_API_TOKEN: [world, api] # lets the API list and create characters, and nothing else
     GB_GATEWAY_TOKEN: [world, voice, text]
   provided: # you get these from the provider
     OPENAI_API_KEY: [voice, text]
     DEEPGRAM_API_KEY: [voice]
+    PIPECAT_CLOUD_API_KEY: { readers: [api], only: [dev, prod] } # starts the voice agent there
 
 # ---------------------------------------------------------------- environments
 
 local:
   host: docker # everything, on this machine, built from this checkout
   settings: # for every part that reads them
+    GB_ENV: development
     GB_LOCAL_ADMIN_SESSIONS: true
   world:
     url: ws://localhost:7400
@@ -52,6 +56,10 @@ local:
     url: http://localhost:3000
     settings:
       API_REQUIRE_TLS: false
+  voice:
+    url: http://localhost:7860
+  text:
+    url: http://localhost:7861
 
 dev:
   world:
@@ -66,13 +74,10 @@ dev:
     version: 1.0.0
   voice:
     host: pipecat-cloud
+    url: https://api.pipecat.daily.co/v1/public/gb-voice-dev/start
     version: 1.0.0
     settings:
       GB_TASK_MAX_CORP_RUNS: 5
-  text:
-    host: ssh
-    address: ops@dev.example.com
-    version: 1.0.0
 
 prod:
   protected: true # changes need the name typed out
@@ -90,4 +95,5 @@ prod:
     version: 1.0.0
   voice:
     host: pipecat-cloud
+    url: https://api.pipecat.daily.co/v1/public/gb-voice/start
     version: 1.0.0

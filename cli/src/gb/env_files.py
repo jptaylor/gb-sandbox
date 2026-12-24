@@ -50,7 +50,7 @@ def read(env: str, known: Mapping[str, Secret]) -> dict[str, str]:
             problems.append(f"line {number}: {name} appears twice")
         elif name not in known:
             problems.append(
-                f"line {number}: {name} isn't a secret listed in deploy/environments.yaml."
+                f"line {number}: {name} isn't a secret {env} uses, by deploy/environments.yaml."
                 f"{closest(name, known) or ' Settings go in that file.'}"
             )
         values[name] = value

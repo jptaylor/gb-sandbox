@@ -68,7 +68,7 @@ def confirm(env: Environment, action: str, given: str | None, always: bool = Fal
 def ready(config: Config, env: Environment, names: Iterable[str]) -> list[Part]:
     """The chosen parts, once every secret they need is present."""
     parts = env.pick(names)
-    env_files.load(env.name, parts, config.secrets)
+    env_files.load(env.name, parts, config.secrets_for(env.name))
     return parts
 
 
@@ -82,14 +82,14 @@ def setup(target: Target = "local") -> None:
     env = config.environment(target)
     heading(env, "setup")
     path = env_files.show(env_files.path_for(target))
-    generated, empty = env_files.create(target, config.secrets)
+    generated, empty = env_files.create(target, config.secrets_for(target))
     out.print(
         f"  generated {len(generated)} secrets in {path}"
         if generated
         else f"  {path} is up to date"
     )
     for name in empty:
-        out.print(f"  fill in {name} (used by {', '.join(config.secrets[name].parts)})")
+        out.print(f"  fill in {name} (used by {', '.join(config.secrets[name].readers)})")
     if generated and target != "local":
         out.print("  back this file up in a password manager. It is the only copy")
 
@@ -124,10 +124,16 @@ def down() -> None:
 def watch(part: Annotated[str, typer.Argument(help=f"One of {', '.join(PARTS)}.")]) -> None:
     """Run one part from source and restart it when code changes."""
     config = Config()
-    env = config.environment("local")
+    env = config.environment("local", from_source=part)
     ready(config, env, [part])
     heading(env, f"watch {part}")
-    would([f"stop the {part} container", f"run {part} from source with its settings and secrets"])
+    would(
+        [
+            f"stop the {part} container",
+            f"run {part} from source with its settings and secrets",
+            f"point the parts that use {part} at it",
+        ]
+    )
     stub()
 
 
@@ -138,10 +144,12 @@ def play(
 ) -> None:
     """Start a client on this machine, connected to any environment."""
     env = Config().environment(target)
-    api = env.parts.get("api")
-    if not api or not api.url:
-        raise ConfigError(f"{target} has no address to play on.", hint=f"Set {target}.api.url.")
-    env.pick(["text" if client == "tui" else "voice"])  # the agent this client talks to
+    if client == "tui" and "text" not in env.parts:
+        raise ConfigError(
+            "The terminal client only plays on local.",
+            hint=f"Use gb play web --target {target}, or leave out --target.",
+        )
+    [api, _] = env.pick(["api", "text" if client == "tui" else "voice"])
     heading(env, f"play {client}")
     would([f"start the {client} client", f"connect it to {api.url}"])
     stub()
@@ -186,7 +194,7 @@ def show_config(parts: Parts = None, target: Target = "local") -> None:
     env = config.environment(target)
     chosen = env.pick(parts or [])
     try:
-        held = env_files.read(target, config.secrets)
+        held = env_files.read(target, config.secrets_for(target))
         note = None
     except ConfigError as error:
         held, note = {}, error
@@ -214,7 +222,7 @@ def check(target: Target = "local") -> None:
     env = config.environment(target)
     heading(env, "check")
     out.print("  [green]ok[/] deploy/environments.yaml")
-    values = env_files.load(target, env.parts.values(), config.secrets)
+    values = env_files.load(target, env.parts.values(), config.secrets_for(target))
     out.print(f"  [green]ok[/] {env_files.show(env_files.path_for(target))}")
     for part in env.parts.values():
         count = len(env_files.variables(part, values))

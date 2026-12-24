@@ -1,4 +1,4 @@
-"""Settings that several parts share."""
+"""What each part gets from environments.yaml."""
 
 from pathlib import Path
 
@@ -23,9 +23,16 @@ local:
   host: docker
   settings:
     GB_TOLL: 2
+  world:
+    url: ws://localhost:7400
   api:
+    url: http://localhost:3000
     settings:
       GB_TOLL: 3
+  voice:
+    url: http://localhost:7860
+  text:
+    url: http://localhost:7861
 """
 
 
@@ -46,3 +53,79 @@ def test_a_shared_setting_nobody_has_is_a_typo(tmp_path: Path) -> None:
 @pytest.mark.parametrize("name", Config().names)
 def test_our_environments_resolve(name: str) -> None:
     assert Config().environment(name).parts
+
+
+def addresses(tmp_path: Path, part: str, from_source: str = "") -> dict[str, object]:
+    found = config(tmp_path, SHARED).environment("local", from_source).parts[part]
+    return {name: item.value for name, item in found.settings.items() if item.source[-4:] == ".url"}
+
+
+def test_containers_find_each_other_by_name(tmp_path: Path) -> None:
+    assert addresses(tmp_path, "voice") == {"GB_WORLD_URL": "ws://world:7400"}
+    assert addresses(tmp_path, "world") == {
+        "GB_API_URL": "http://api:3000",
+        "GB_API_ORIGIN": "http://localhost:3000",  # what a player's browser sees
+    }
+
+
+def test_a_part_run_from_source_is_outside_docker(tmp_path: Path) -> None:
+    assert addresses(tmp_path, "voice", "voice") == {"GB_WORLD_URL": "ws://localhost:7400"}
+    outside = {"GB_WORLD_URL": "ws://host.docker.internal:7400"}
+    assert addresses(tmp_path, "voice", "world") == outside
+
+
+def test_other_environments_use_public_addresses() -> None:
+    dev = Config().environment("dev").parts
+    for reader, setting, target in (
+        ("api", "GB_WORLD_URL", "world"),
+        ("voice", "GB_WORLD_URL", "world"),
+        ("world", "GB_API_URL", "api"),
+        ("api", "API_VOICE_URL", "voice"),
+    ):
+        assert dev[reader].settings[setting].value == dev[target].url
+
+
+def test_every_part_needs_a_url(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, SHARED.replace("    url: ws://localhost:7400", "")).environment("local")
+    assert error.value.problems == ("world: needs a url, because other parts connect to it",)
+
+
+def test_text_runs_only_on_this_machine(tmp_path: Path) -> None:
+    moved = "  text:\n    host: ssh\n    address: ops@example.com\n    version: 1.0.0"
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, SHARED.replace("  text:", moved)).environment("local")
+    assert error.value.problems == ("text: can't run on ssh",)
+
+
+SECRETS = """
+secrets:
+  provided:
+    CLOUD_KEY: { readers: [api], only: [dev] }
+    OWNER_KEY: [gb]
+"""
+
+
+def test_a_secret_reaches_only_who_needs_it(tmp_path: Path) -> None:
+    both = SECRETS + SHARED + SHARED[SHARED.index("local:") :].replace("local:", "dev:")
+    found = config(tmp_path, both)
+    assert set(found.secrets_for("local")) == {"OWNER_KEY"}
+    assert set(found.secrets_for("dev")) == {"OWNER_KEY", "CLOUD_KEY"}
+    assert found.environment("dev").parts["api"].secrets == ("CLOUD_KEY",)
+    assert not any(part.secrets for part in found.environment("local").parts.values())
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [
+        ("[]", "needs a list of the parts that use it"),
+        ("[bank]", 'lists "bank", which isn\'t a part'),
+        ("{ readers: [api] }", "should have readers and only, both lists"),
+        ("{ readers: [api], only: [moon] }", 'lists "moon", which isn\'t an environment'),
+    ],
+)
+def test_a_secret_must_say_who_reads_it(tmp_path: Path, value: str, problem: str) -> None:
+    text = SECRETS.replace("{ readers: [api], only: [dev] }", value) + SHARED
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, text)
+    assert error.value.problems == (f"secrets: CLOUD_KEY {problem}",)

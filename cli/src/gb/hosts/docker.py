@@ -1,4 +1,4 @@
-"""Docker, on this machine or on a server over SSH. The only host that can run every part."""
+"""Docker, on this machine or on a server over SSH. Only this machine runs the text agent."""
 
 from typing import TYPE_CHECKING
 
@@ -7,7 +7,7 @@ from gb.hosts.base import Host
 if TYPE_CHECKING:
     from gb.environments import Part
 
-ALL = frozenset({"world", "api", "voice", "text"})
+ANYWHERE = frozenset({"world", "api", "voice"})
 DATABASES = {"world", "api"}
 
 
@@ -38,9 +38,9 @@ def rollback(part: "Part") -> list[str]:
     return [f"start the previous {part.name} image on {_where(part)}", "wait until it is healthy"]
 
 
-def _host(name: str, needs: tuple[str, ...]) -> Host:
-    return Host(name, ALL, needs, False, check, deploy, status, logs, rollback)
+def _host(name: str, parts: frozenset[str], needs: tuple[str, ...]) -> Host:
+    return Host(name, parts, needs, False, check, deploy, status, logs, rollback)
 
 
-LOCAL = _host("docker", ())
-SSH = _host("ssh", ("address", "version"))
+LOCAL = _host("docker", ANYWHERE | {"text"}, ())
+SSH = _host("ssh", ANYWHERE, ("address", "version"))
