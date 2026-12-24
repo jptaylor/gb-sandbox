@@ -2,7 +2,7 @@
 
 A multiplayer space trading game you play by talking to an AI agent.
 
-> Early sketch: running and deploying the game only print what they would do.
+> Early days: running and deploying the game only print what they would do.
 
 ## Play it locally
 
