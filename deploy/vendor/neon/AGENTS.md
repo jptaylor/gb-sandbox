@@ -10,17 +10,32 @@ Postgres for an environment's `world` and `api` databases. Read `../AGENTS.md` f
 - `GB_DB_OWNER_URL` in `deploy/.env.<name>`: the owner's **direct** address, not the pooled one, because migrations and
   backups need a direct connection.
 
-`gb` makes the databases and logins itself. Don't create them in Neon.
+`gb` will make the databases and logins itself, once it can deploy. Don't create them in Neon.
 
 ## Set up an environment
 
-1. Use Neon's own MCP server, skill or command line, whichever you have. The user signs in, not you.
-2. Create one project for the environment, in the region nearest its world server.
-3. Run `gb setup --target <name>`. It makes the login passwords and leaves `GB_DB_OWNER_URL` empty.
-4. Fill in `GB_DB_OWNER_URL`.
-5. Run `gb check --target <name>`. It checks the address is there, but can't connect yet.
+Use Neon's command line, 4.9.0 or newer (`neon --version`). Don't use its MCP server for this: it would put the
+password in your conversation.
+
+1. Ask the user to run `neon login`.
+2. Agree the plan and region with the user: the region nearest the environment's world server. Then create one project.
+   Without `--no-secrets` this prints the password.
+
+   ```bash
+   neon projects create --name gradient-bang-<name> --region-id <region> --no-secrets
+   ```
+
+3. Write the owner's address straight to the secrets file. If the file already has a `GB_DB_OWNER_URL=` line, remove
+   it first.
+
+   ```bash
+   (umask 077 && url=$(neon connection-string --project-id <id>) && printf 'GB_DB_OWNER_URL=%s\n' "$url" >> deploy/.env.<name>)
+   ```
+
+4. Run `gb setup --target <name>`. It adds the login passwords, and leaves the address alone.
+5. Run `gb check --target <name>`. It fails until every other secret is filled in too, and it can't connect yet.
 
 ## TODO
 
-- The exact commands, once the first environment is set up.
+- Correct these steps once the first environment is set up.
 - Branches for trying out migrations, backups and restores.

@@ -54,7 +54,7 @@ for one part.
 ## Databases
 
 The world server and the API each have a Postgres database. On `local`, `gb` runs Postgres in Docker. Anywhere else it
-can be any Postgres: put its owner's address in `GB_DB_OWNER_URL`, and `gb` does the rest with three kinds of login.
+can be any Postgres: `gb` only needs its owner's address, in `GB_DB_OWNER_URL`. There are three kinds of login.
 
 | Login | Can | Who has it |
 |---|---|---|
