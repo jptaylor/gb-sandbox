@@ -1,0 +1,313 @@
+"""Read deploy/environments.yaml and work out what each part gets in one environment."""
+
+import difflib
+from collections.abc import Hashable, Iterable, Mapping
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from gb.hosts import HOSTS
+
+ROOT = Path(__file__).resolve().parents[3]
+FILE = ROOT / "deploy" / "environments.yaml"
+
+AGENTS = ("voice", "text", "task")
+PARTS = ("world", "api", *AGENTS)  # also the order they deploy in
+RESERVED = ("defaults", "secrets")
+PART_KEYS = ("host", "address", "url", "version", "settings")
+
+type Scalar = str | int | float | bool
+
+
+class ConfigError(Exception):
+    """Something to fix, with every problem found rather than only the first."""
+
+    def __init__(self, title: str, problems: Iterable[str] = (), hint: str = ""):
+        super().__init__(title)
+        self.title, self.problems, self.hint = title, tuple(problems), hint
+
+
+@dataclass(frozen=True)
+class Value:
+    value: Scalar
+    source: str
+
+
+@dataclass(frozen=True)
+class Part:
+    name: str
+    host: str
+    settings: Mapping[str, Value]
+    secrets: tuple[str, ...]
+    address: str | None = None
+    url: str | None = None
+    version: str | None = None
+
+
+@dataclass(frozen=True)
+class Environment:
+    name: str
+    protected: bool
+    parts: Mapping[str, Part]
+
+    def pick(self, names: Iterable[str]) -> list[Part]:
+        """The named parts in deploy order, or all of them when none are named."""
+        wanted = list(names) or list(self.parts)
+        for name in wanted:
+            if name not in PARTS:
+                raise ConfigError(f'There is no part called "{name}".{closest(name, PARTS)}')
+            if name not in self.parts:
+                raise ConfigError(
+                    f"{self.name} doesn't run {name}.",
+                    hint=f"To change that, add {name} to {self.name} in deploy/environments.yaml.",
+                )
+        return [self.parts[name] for name in PARTS if name in wanted]
+
+
+@dataclass(frozen=True)
+class Secret:
+    name: str
+    parts: tuple[str, ...]
+    generated: bool
+
+
+class _Loader(yaml.SafeLoader):
+    """YAML keeps the last of two equal keys without a word. Refuse them instead."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        seen = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=True)
+            if not isinstance(key, Hashable):
+                continue  # super() reports it
+            if key in seen:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f'"{key}" appears twice', key_node.start_mark
+                )
+            seen.add(key)
+        return super().construct_mapping(node, deep)
+
+
+def parts_in(group: object) -> tuple[str, ...]:
+    """The parts a group of defaults is for: one, several with commas, or every agent."""
+    return AGENTS if group == "agents" else tuple(n.strip() for n in str(group).split(","))
+
+
+def closest(name: object, options: Iterable[str]) -> str:
+    match = difflib.get_close_matches(str(name), list(options), n=1)
+    return f' Did you mean "{match[0]}"?' if match else ""
+
+
+def _table(value: object, where: str, problems: list[str]) -> dict[Any, Any]:
+    """A section of the file. Leaving one empty is fine, but anything else is a mistake."""
+    if value is None or isinstance(value, dict):
+        return value or {}
+    problems.append(f"{where} should be a list of names and values, not {value!r}")
+    return {}
+
+
+class Config:
+    """The whole file. `environment` checks and resolves one environment at a time, so a mistake
+    in one never stops you from working with another."""
+
+    def __init__(self, path: Path = FILE):
+        self.data = self._read(path)
+        self.names = tuple(str(key) for key in self.data if key not in RESERVED)
+        problems: list[str] = []
+        self.secrets = self._secrets(problems)
+        self.defaults = self._defaults(problems)
+        if not self.names:
+            problems.append("no environments are defined")
+        if problems:
+            raise ConfigError("deploy/environments.yaml has problems.", problems)
+
+    @staticmethod
+    def _read(path: Path) -> dict[str, Any]:
+        try:
+            data = yaml.load(path.read_text(), Loader=_Loader)  # noqa: S506 (a SafeLoader)
+        except FileNotFoundError:
+            raise ConfigError("deploy/environments.yaml is missing.") from None
+        except yaml.MarkedYAMLError as error:
+            mark = error.problem_mark
+            where = f"line {mark.line + 1}: " if mark else ""
+            raise ConfigError(
+                "deploy/environments.yaml isn't valid YAML.", [f"{where}{error.problem}"]
+            ) from None
+        if not isinstance(data, dict):
+            raise ConfigError("deploy/environments.yaml is empty.")
+        return data
+
+    def _secrets(self, problems: list[str]) -> dict[str, Secret]:
+        result: dict[str, Secret] = {}
+        for kind, group in _table(self.data.get("secrets"), "secrets", problems).items():
+            if kind not in ("generated", "provided"):
+                problems.append(f'secrets: "{kind}" should be "generated" or "provided"')
+                continue
+            for name, parts in _table(group, f"secrets.{kind}", problems).items():
+                if name in result:
+                    problems.append(f"secrets: {name} is both generated and provided")
+                if not isinstance(parts, list) or not parts:
+                    problems.append(f"secrets: {name} needs a list of the parts that use it")
+                    continue
+                for part in parts:
+                    if part not in PARTS:
+                        problems.append(f'secrets: {name} lists "{part}", which isn\'t a part')
+                result[name] = Secret(name, tuple(map(str, parts)), kind == "generated")
+        return result
+
+    def _defaults(self, problems: list[str]) -> dict[str, dict[str, Scalar]]:
+        """Settings per part. A group can name several, such as `voice, text`."""
+        result: dict[str, dict[str, Scalar]] = {part: {} for part in PARTS}
+        for group, settings in _table(self.data.get("defaults"), "defaults", problems).items():
+            readers = parts_in(group)
+            if unknown := [part for part in readers if part not in PARTS]:
+                wrong = unknown[0]
+                problems.append(f'defaults: "{wrong}" isn\'t a part.{closest(wrong, PARTS)}')
+                continue
+            for name, value in _table(settings, f"defaults.{group}", problems).items():
+                if name in self.secrets:
+                    problems.append(f"defaults.{group}: {name} is a secret, so it can't be here")
+                elif not isinstance(value, (str, int, float, bool)):
+                    problems.append(f"defaults.{group}: {name} needs a single value")
+                else:
+                    for part in readers:
+                        if name in result[part]:
+                            problems.append(f"defaults: {part} gets {name} twice")
+                        result[part][name] = value
+        return result
+
+    def environment(self, name: str) -> Environment:
+        if name not in self.names:
+            raise ConfigError(
+                f'There is no environment called "{name}".{closest(name, self.names)}',
+                hint=f"Choose from {', '.join(self.names)}.",
+            )
+        problems: list[str] = []
+        raw = _table(self.data[name], name, problems)
+        for key in raw:
+            if key not in ("host", "protected", "settings", *PARTS):
+                problems.append(f'"{key}" isn\'t a part or an option.{closest(key, PARTS)}')
+        protected = raw.get("protected", False)
+        if not isinstance(protected, bool):
+            problems.append("protected should be true or false")
+        shared = _table(raw.get("settings"), "settings", problems)
+        self._check_shared(name, shared, problems)
+
+        parts: dict[str, Part] = {}
+        for part in PARTS:
+            section = _table(raw.get(part), part, problems)
+            host = section.get("host", raw.get("host"))
+            if host is None:
+                if part in raw:
+                    problems.append(f"{part}: say which host runs it")
+                continue
+            parts[part] = self._part(name, part, str(host), section, shared, problems)
+        if not parts and not problems:
+            problems.append("no part has a host, so nothing would run")
+        self._check_reachable(parts, problems)
+        if problems:
+            raise ConfigError(f"{name} has problems in deploy/environments.yaml.", problems)
+        return Environment(name, protected, self._with_addresses(parts))
+
+    def _part(
+        self,
+        env: str,
+        part: str,
+        host: str,
+        section: dict[Any, Any],
+        shared: dict[Any, Any],
+        problems: list[str],
+    ) -> Part:
+        for key in section:
+            if key not in PART_KEYS:
+                problems.append(f'{part}: "{key}" isn\'t an option.{closest(key, PART_KEYS)}')
+        if host not in HOSTS:
+            problems.append(f'{part}: there is no host called "{host}".{closest(host, HOSTS)}')
+        else:
+            if part not in HOSTS[host].parts:
+                problems.append(f"{part}: can't run on {host}")
+            for key in HOSTS[host].needs:
+                if section.get(key) is None:
+                    problems.append(f"{part}: {host} needs {key}")
+        for key in ("address", "url", "version"):
+            if key in section and not isinstance(section[key], str):
+                # YAML reads an unquoted 0.10 as the number 0.1.
+                problems.append(f"{part}: {key} should be text, so put it in quotes")
+
+        settings = {key: Value(value, "default") for key, value in self.defaults[part].items()}
+        settings |= {k: Value(v, env) for k, v in shared.items() if k in settings}
+        own = _table(section.get("settings"), f"{part}.settings", problems)
+        for key, value in own.items():
+            if problem := self._setting_problem(env, part, key, value):
+                problems.append(f"{part}: {problem}")
+            else:
+                settings[key] = Value(value, env)
+        return Part(
+            name=part,
+            host=host,
+            settings=settings,
+            secrets=tuple(s.name for s in self.secrets.values() if part in s.parts),
+            address=section.get("address"),
+            url=section.get("url"),
+            version=section.get("version"),
+        )
+
+    def _setting_problem(self, env: str, part: str, key: str, value: object) -> str | None:
+        known = self.defaults[part]
+        if key in self.secrets:
+            return f"{key} is a secret, so it goes in deploy/.env.{env}"
+        if key not in known:
+            return f"{key} isn't a setting of {part}.{closest(key, known)}"
+        if not _same_kind(known[key], value):
+            return f"{key} should be {_kind(known[key])}, not {value!r}"
+        return None
+
+    def _check_shared(self, env: str, shared: dict[Any, Any], problems: list[str]) -> None:
+        """An environment's own settings reach every part that has them. At least one must."""
+        known = {name for settings in self.defaults.values() for name in settings}
+        for key, value in shared.items():
+            users = [part for part in PARTS if key in self.defaults[part]]
+            if not users and key not in self.secrets:
+                problems.append(f"settings: no part has {key}.{closest(key, known)}")
+            elif problem := self._setting_problem(env, (users or PARTS)[0], key, value):
+                problems.append(f"settings: {problem}")
+
+    @staticmethod
+    def _check_reachable(parts: dict[str, Part], problems: list[str]) -> None:
+        world = parts.get("world")
+        away = [p.name for p in parts.values() if p.host in HOSTS and HOSTS[p.host].hosted]
+        if away and not (world and str(world.url).startswith("wss://")):
+            problems.append(
+                f"world: url must start with wss:// because {' and '.join(away)} "
+                "connect to it over the internet"
+            )
+
+    @staticmethod
+    def _with_addresses(parts: dict[str, Part]) -> dict[str, Part]:
+        """Give each part the addresses it needs, so nobody has to type them twice."""
+        extra: dict[str, dict[str, Value]] = {}
+        if (world := parts.get("world")) and world.url:
+            for agent in AGENTS:
+                extra[agent] = {"GB_WORLD_URL": Value(world.url, "world.url")}
+        if (api := parts.get("api")) and api.url:
+            extra["api"] = {"API_ORIGIN": Value(api.url, "api.url")}
+        return {
+            name: replace(part, settings={**extra.get(name, {}), **part.settings})
+            for name, part in parts.items()
+        }
+
+
+def _same_kind(default: Scalar, value: object) -> bool:
+    if isinstance(default, bool) or isinstance(value, bool):
+        return isinstance(default, bool) and isinstance(value, bool)
+    if isinstance(default, float):
+        return isinstance(value, (int, float))
+    return type(value) is type(default)
+
+
+def _kind(value: Scalar) -> str:
+    if isinstance(value, bool):
+        return "true or false"
+    return {int: "a whole number", float: "a number"}.get(type(value), "text")

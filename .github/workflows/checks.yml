@@ -1,0 +1,53 @@
+# Runs the same checks as an agent does before pushing. On main it then publishes a new version if
+# CHANGELOG.md has one. .github/ruleset.json makes the "checks" job required.
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: hashFiles('**/package.json') != ''
+        with:
+          node-version: 26
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: hashFiles('**/package.json') != ''
+        with:
+          version: 10.14.0
+      - name: Check everything
+        run: uv run --locked lefthook run check --all-files
+
+  publish:
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    concurrency: publish # one at a time, so two merges can't both tag a version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tag the newest version if it has no tag yet
+        run: |
+          version=$(sed -nE 's/^## \[([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' CHANGELOG.md | head -n 1)
+          if [ -z "$version" ]; then echo "No version to publish yet"; exit 0; fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then echo "v$version is already published"; exit 0; fi
+          awk '/^## \[/ { n++; next } n == 1' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "v$version" --target "$GITHUB_SHA" --title "$version" --notes-file "$RUNNER_TEMP/notes.md"

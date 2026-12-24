@@ -1,0 +1,114 @@
+"""Read and create deploy/.env.<name>. Nothing else touches these files, so moving to a secret
+manager later means replacing this module and nothing more."""
+
+import os
+import re
+import secrets
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+
+from gb.environments import ROOT, ConfigError, Part, Secret, closest
+
+LINE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)")
+
+
+def path_for(env: str) -> Path:
+    return ROOT / "deploy" / f".env.{env}"
+
+
+def show(path: Path) -> str:
+    return str(path.relative_to(ROOT))
+
+
+def read(env: str, known: Mapping[str, Secret]) -> dict[str, str]:
+    """Only the file counts. A key exported in your shell never slips into a deployment."""
+    path = path_for(env)
+    if not path.exists():
+        raise ConfigError(
+            f"{show(path)} doesn't exist.", hint=f"Create it with: gb setup --target {env}"
+        )
+    if path.stat().st_mode & 0o077:
+        raise ConfigError(
+            f"Other people on this machine can read {show(path)}.",
+            hint=f"Fix it with: chmod 600 {show(path)}",
+        )
+    values: dict[str, str] = {}
+    problems: list[str] = []
+    for number, raw in enumerate(path.read_text().splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = LINE.fullmatch(line)
+        if not match:
+            # Never echo the line. It may hold a secret.
+            problems.append(f"line {number} should look like NAME=value")
+            continue
+        name, value = match[1], match[2].strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if name in values:
+            problems.append(f"line {number}: {name} appears twice")
+        elif name not in known:
+            problems.append(
+                f"line {number}: {name} isn't a secret listed in deploy/environments.yaml."
+                f"{closest(name, known) or ' Settings go in that file.'}"
+            )
+        values[name] = value
+    if problems:
+        raise ConfigError(f"{show(path)} has problems.", problems)
+    return values
+
+
+def load(env: str, parts: Iterable[Part], known: Mapping[str, Secret]) -> dict[str, str]:
+    """Every secret these parts need, or an error that names each missing one."""
+    values = read(env, known)
+    needed: dict[str, list[str]] = {}
+    for part in parts:
+        for name in part.secrets:
+            needed.setdefault(name, []).append(part.name)
+    missing = [
+        f"{name} is empty (needed by {', '.join(users)})"
+        for name, users in needed.items()
+        if not values.get(name)
+    ]
+    if missing:
+        raise ConfigError(f"{show(path_for(env))} is missing secrets.", missing)
+    return {name: values[name] for name in needed}
+
+
+def variables(part: Part, values: Mapping[str, str]) -> dict[str, str]:
+    """Exactly what one part starts with: its settings and its own secrets, nobody else's."""
+    settings = {
+        name: str(item.value).lower() if isinstance(item.value, bool) else str(item.value)
+        for name, item in part.settings.items()
+    }
+    return settings | {name: values[name] for name in part.secrets}
+
+
+def create(env: str, known: Mapping[str, Secret]) -> tuple[list[str], list[str]]:
+    """Add whatever the file lacks and leave existing lines alone. Returns the names it generated
+    and the names you still have to fill in."""
+    path = path_for(env)
+    current = read(env, known) if path.exists() else {}
+    generated: list[str] = []
+    lines: list[str] = []
+    for secret in known.values():
+        if secret.name in current:
+            continue
+        lines.append(f"{secret.name}={_token() if secret.generated else ''}")
+        if secret.generated:
+            generated.append(secret.name)
+    if lines:
+        # Append only. An interrupted write must never cost you the secrets already there.
+        new = not path.exists()
+        gap = "" if new or path.read_text().endswith("\n") else "\n"
+        header = f"# Secrets for {env}. Never commit this file.\n" if new else gap
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(descriptor, "w") as file:
+            file.write(header + "\n".join(lines) + "\n")
+    final = read(env, known)
+    return generated, [name for name in known if not final.get(name)]
+
+
+def _token() -> str:
+    return secrets.token_hex(32)

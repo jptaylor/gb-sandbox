@@ -1,0 +1,29 @@
+# What runs on a commit, and the check that agents and GitHub both run.
+# `uv run lefthook install` turns the hooks on in a new clone.
+
+pre-commit:
+  jobs:
+    - name: tidy Python
+      glob: "*.py"
+      run: uv run --locked ruff check --quiet --fix {staged_files} && uv run --locked ruff format --quiet {staged_files}
+      stage_fixed: true
+
+commit-msg:
+  jobs:
+    - name: no AI credit
+      run: >-
+        if grep -iE 'co-authored-by:.*(claude|anthropic|codex|openai|copilot|cursor|gemini)|generated (with|by) .?(claude|codex|copilot|cursor|gemini)' {1};
+        then echo 'Remove the AI credit from the commit message.'; exit 1; fi
+
+# uv run lefthook run check --all-files
+check:
+  parallel: true
+  jobs:
+    - name: lint Python
+      run: uv run --locked ruff check .
+    - name: format Python
+      run: uv run --locked ruff format --check .
+    - name: test Python
+      run: uv run --locked pytest -q
+    - name: changelog notes
+      run: uv run --locked towncrier build --draft --version next
