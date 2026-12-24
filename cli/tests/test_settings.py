@@ -161,7 +161,7 @@ def test_each_database_builds_its_address() -> None:
     for found, place in (
         (started_with("local"), "postgres:5432/world"),
         (started_with("local", "world"), "localhost:5432/world"),
-        (started_with("dev"), "db.example.com:5432/world?sslmode=require"),
+        (started_with("dev"), "db.example.com:5432/world?sslmode=verify-full"),
     ):
         assert found["world"]["GB_DATABASE_URL"] == f"postgresql://{login}@{place}"
 

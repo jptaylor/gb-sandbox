@@ -26,7 +26,7 @@ $ gb [OPTIONS] COMMAND [ARGS]...
 * `rollback`: Put back the version of one part that ran...
 * `call`: Send any single admin command or query.
 * `env`: List the environments, or look at one.
-* `db`: Migrate, back up, restore or reset the...
+* `db`: Check, migrate, back up, restore or reset...
 
 ## `gb setup`
 
@@ -45,7 +45,8 @@ $ gb setup [OPTIONS]
 
 ## `gb up`
 
-Build and start the game and its docs, in the background. Only the docs work today.
+Build and start the game and its docs, in the background. Only the docs and the databases
+work today.
 
 Name parts to start only those. Parts that already run are left alone.
 
@@ -66,7 +67,7 @@ $ gb up [OPTIONS] [[PART]...]...
 
 ## `gb down`
 
-Stop the game and its docs. Data is kept. Only the docs work today.
+Stop the game and its docs. Data is kept. Only the docs and the databases work today.
 
 **Usage**:
 
@@ -132,7 +133,7 @@ $ gb status [OPTIONS]
 
 ## `gb logs`
 
-Follow the logs, wherever the parts run. Only the docs work today.
+Follow the logs, wherever the parts run. Only the docs and Postgres work today.
 
 Ctrl+C stops looking, and leaves everything running.
 
@@ -144,7 +145,7 @@ $ gb logs [OPTIONS] [[PART]...]...
 
 **Arguments**:
 
-* `[PART]... <list[str]>`: Any of world, api, voice, text, or docs.
+* `[PART]... <list[str]>`: Any of world, api, voice, text, docs or postgres.
 
 **Options**:
 
@@ -284,7 +285,7 @@ $ gb env check [OPTIONS]
 
 ## `gb db`
 
-Migrate, back up, restore or reset the databases.
+Check, migrate, back up, restore or reset the databases.
 
 **Usage**:
 
@@ -298,14 +299,32 @@ $ gb db [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `migrate`: Apply new migrations.
+* `status`: Show which migrations each database has...
+* `migrate`: Create any missing databases and logins,...
 * `backup`: Save a copy of both databases.
 * `restore`: Replace both databases with a backup.
 * `reset`: Delete all data and start again.
 
+### `gb db status`
+
+Show which migrations each database has had, and which are waiting. Changes nothing, and
+fails if one it has had was edited. Works today.
+
+**Usage**:
+
+```console
+$ gb db status [OPTIONS]
+```
+
+**Options**:
+
+* `-t, --target NAME`: Environment to act on.  [default: local]
+* `--help`: Show this message and exit.
+
 ### `gb db migrate`
 
-Apply new migrations. Deploying the world or API does this too.
+Create any missing databases and logins, and apply new migrations. `gb up` does this too,
+and so will deploying the world or API. Works today.
 
 **Usage**:
 

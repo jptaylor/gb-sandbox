@@ -38,14 +38,15 @@ newer. Clients are standalone, so they aren't covered here.
 |---|---|---|
 | Protocol, world half | TypeScript. [Zod](https://zod.dev) defines the messages, sent as [MessagePack](https://msgpack.org) | Planned |
 | Protocol, client half | Our own messages, carried inside [RTVI](https://docs.pipecat.ai/client/rtvi-standard), Pipecat's format for talking to an agent | Planned |
-| World server | Postgres | Agreed |
-| | TypeScript on [Node.js](https://nodejs.org), with [ws](https://github.com/websockets/ws) for WebSockets | Planned |
+| World server | TypeScript on [Node.js](https://nodejs.org), and Postgres. [Drizzle](https://orm.drizzle.team) writes its [migrations](/deployment/migrations) | In use |
+| | [ws](https://github.com/websockets/ws) for WebSockets | Planned |
 | Python SDK | Python | Agreed |
 | | [Pydantic](https://docs.pydantic.dev) for the messages, [websockets](https://websockets.readthedocs.io) to connect | Planned |
 | Agents | Python and [Pipecat](https://docs.pipecat.ai) | In use |
 | | OpenAI for the model. Voice also uses Deepgram for speech, and Daily or SmallWebRTC for audio | Agreed |
-| API | [Better Auth](https://www.better-auth.com) for sign-in, Postgres | Agreed |
-| | TypeScript on Node.js, with [Hono](https://hono.dev) as the web server | Planned |
+| API | TypeScript on Node.js, and Postgres, with migrations as above | In use |
+| | [Better Auth](https://www.better-auth.com) for sign-in | Agreed |
+| | [Hono](https://hono.dev) as the web server | Planned |
 | `gb` | Python, with [Typer](https://typer.tiangolo.com) and [Rich](https://rich.readthedocs.io), and Docker Compose | In use |
 | Docs | [VitePress](https://vitepress.dev) and [Mermaid](https://mermaid.js.org) | In use |
 
@@ -56,8 +57,8 @@ newer. Clients are standalone, so they aren't covered here.
 [uv](https://docs.astral.sh/uv/) manages the Python packages, and [pnpm](https://pnpm.io) the JavaScript ones. Each
 project's `pyproject.toml` or `package.json` lists what it needs, and its lockfile has the exact versions.
 
-The rest of this section takes them in order of importance: what each one is, then what it's for. Only `gb`, the docs
-and the agents' placeholder tools exist so far. The rest describes what each will be.
+The rest of this section takes them in order of importance: what each one is, then what it's for. Only `gb`, the docs,
+the first database tables and the agents' placeholder tools exist so far. The rest describes what each will be.
 
 ### The protocol
 
@@ -142,7 +143,7 @@ client, and one to the world server. Apart from the audio, everything on those t
 ### The world server
 
 **What it is (planned):** a TypeScript program on Node.js, in `server/world`. It runs as one long-lived process with
-its own Postgres database, and agents and the API connect to it over WebSockets.
+its own Postgres database, and agents and the API connect to it over WebSockets. So far only its first tables exist.
 
 **What it's for:** running the game. It's the only code that knows the rules. Everything else asks it, so each price,
 limit and chance is written once, here.

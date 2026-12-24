@@ -3,8 +3,8 @@
 Set up Gradient Bang on your machine.
 
 > [!WARNING] Early days
-> The docs work today, and so do the commands that set up and check an environment. The game isn't built yet, so
-> the commands that run it only print what they would do, then fail.
+> The docs work today, and so do the databases and the commands that set up and check an environment. The game isn't
+> built yet, so the commands that run it only print what they would do.
 
 ## Install
 

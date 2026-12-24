@@ -13,8 +13,8 @@ An environment is one complete copy of the game. There are three.
 `prod` is protected: a command that changes it asks you to type its name first.
 
 > [!WARNING] Early days
-> `gb` can set up and check an environment today. It can't start or deploy the game yet, and the addresses for `dev`
-> and `prod` are placeholders.
+> `gb` can set up and check an environment today, and create and migrate its databases. It can't start or deploy the
+> game yet, and the addresses for `dev` and `prod` are placeholders.
 
 ## Where values live
 
@@ -53,14 +53,22 @@ for one part.
 ## Databases
 
 The world server and the API each have a Postgres database. On `local`, `gb` runs Postgres in Docker. Anywhere else it
-can be any Postgres: `gb` only needs its owner's address, in `GB_DB_OWNER_URL`. There are three kinds of login.
-All but the owner can connect only to their own part's database.
+can be any Postgres: `gb` only needs its owner's address, in `GB_DB_OWNER_URL`. There are three kinds of login. Of the
+game's databases, all but the owner can connect only to their own part's.
 
 | Login | Can | Who has it |
 |---|---|---|
 | Running, `world` or `api` | Read and write data | The part, inside its address |
 | Migrating, `world_migrate` or `api_migrate` | Change the structure | `gb`, while it migrates |
 | Owner | Create the databases and logins | `gb` |
+
+`gb up world` or `gb up api` starts Postgres on `local` and creates that part's database. It keeps its data until you
+delete the Docker volume. Anywhere else, `gb db migrate --target <name>` creates both.
+[Migrations](/deployment/migrations) covers the tables inside.
+
+`gb` and the parts always encrypt the connection to a Postgres elsewhere and check who it's from, even if its address
+asks for less. Its certificate has to come from a public authority. `sslmode=disable` at the end of the address turns
+that off, for a private network.
 
 ### Using Neon
 
@@ -75,7 +83,7 @@ It follows the guide in `deploy/vendor/neon`: it creates the project, puts the a
 the result. It asks before creating anything.
 
 > [!NOTE] TODO
-> The guide is a first draft that nobody has run yet.
+> Setting up the databases with it has been tried on Neon. Creating the project hasn't.
 
 ## The whole file
 

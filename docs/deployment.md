@@ -3,13 +3,6 @@
 > [!NOTE] TODO
 > `gb` can't deploy yet. This page will cover putting a version on `dev`, then `prod`, and going back.
 
-[Environments](/environments) says where each part will run. The [checklist](/deployment/checklist) lists the steps,
-in order.
-
-## Migrations
-
-> [!NOTE] TODO
-> This will cover changing a database's structure: writing a migration, running it as part of a deploy, and what to do
-> when one fails.
-
-[Databases](/environments#databases) says which login makes these changes.
+- [Environments](/environments) says where each part will run.
+- The [checklist](/deployment/checklist) lists the steps, in order.
+- [Migrations](/deployment/migrations) covers changing a database's structure, and checking what each one has had.

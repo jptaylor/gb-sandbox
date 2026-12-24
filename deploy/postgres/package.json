@@ -1,0 +1,16 @@
+{
+  "name": "migrate",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.14.0",
+  "scripts": {
+    "check": "tsc && node --test"
+  },
+  "dependencies": {
+    "postgres": "^4.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

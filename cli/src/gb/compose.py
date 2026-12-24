@@ -1,16 +1,22 @@
-"""Docker Compose on this machine. So far it runs only the docs."""
+"""Docker Compose on this machine. So far it runs Postgres, the migrations and the docs."""
 
 import json
+import os
 import re
 import subprocess
 from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from uuid import uuid4
 
+from gb.databases import migrate_password, password
 from gb.environments import ROOT, ConfigError
 
 FILE = ROOT / "deploy" / "compose" / "local.yaml"
+DATABASE = ROOT / "deploy" / "postgres" / "database.sql"
 DOCS = "docs"
+POSTGRES = "postgres"
+SERVICES = {DOCS: "docs", POSTGRES: "world api"}  # and what to give `gb up` to start each
 KEPT = 8  # lines of output worth showing when something fails
 
 
@@ -69,6 +75,89 @@ def start(service: str) -> tuple[Container, bool]:
     return after, bool(before and before.healthy and before.id == after.id)
 
 
+type Owner = Mapping[str, str] | None  # how psql signs in, or None for our own Postgres
+
+
+def create_database(part: str, secrets: Mapping[str, str], owner: Owner = None) -> None:
+    """Create a part's database and its two logins, or give existing ones today's passwords."""
+    given = {
+        "part": part,
+        "password": secrets[password(part)],
+        "migrate_password": secrets[migrate_password(part)],
+    }
+    # Sent as input, because other programs on this machine can read a command's arguments.
+    script = "".join(f"\\set {name} {_quoted(value)}\n" for name, value in given.items())
+    try:
+        _psql(owner, "--quiet", send=script + DATABASE.read_text())
+    except ConfigError as error:
+        if error.log:
+            error.title = f"The {part} database couldn't be created."
+        raise
+
+
+def has_database(part: str, owner: Owner = None) -> bool:
+    ask = f"SELECT 1 FROM pg_database WHERE datname = '{part}'"
+    return bool(_psql(owner, "--tuples-only", "--command", ask))
+
+
+def migrate(part: str, address: str, said: Callable[[str], None]) -> str:
+    """Apply a part's new migrations, from this checkout, and say which."""
+    return _migrations(part, address, said)
+
+
+def list_migrations(part: str, address: str) -> list[str]:
+    """Each one, with whether it's applied or waiting."""
+    listed = _migrations(part, address, lambda line: None, "node", "migrate.ts", "status")
+    return [line.strip() for line in listed.splitlines()]
+
+
+def _migrations(part: str, address: str, said: Callable[[str], None], *command: str) -> str:
+    service = f"{part}-migrate"
+    build(service, said)
+    try:
+        return _once(service, *command, env={"GB_MIGRATE_URL": address})
+    except ConfigError as error:
+        if error.log:
+            error.title = f"The {part} database's migrations stopped."
+            error.hint = "See docs/deployment/migrations.md, under When one is refused or fails."
+        raise
+
+
+def _once(service: str, *command: str, env: Mapping[str, str], send: str | None = None) -> str:
+    """Run a service that does one thing and stops, and return only what it says itself."""
+    name = f"gb-{service}-{uuid4().hex[:8]}"
+    env = {**env, "COMPOSE_PROGRESS": "quiet"}
+    try:
+        return _read(
+            "run", "--rm", "--no-TTY", "--name", name, service, *command, send=send, env=env
+        )
+    except ConfigError:
+        raise
+    except BaseException:  # ending Compose leaves the container working, so end that too
+        remove = ["docker", "rm", "--force", name]
+        subprocess.run(remove, capture_output=True, start_new_session=True)
+        raise
+
+
+def _psql(owner: Owner, *args: str, send: str | None = None) -> str:
+    """Run SQL as the owner, who needs no password from inside our own container."""
+    try:
+        if owner is None:
+            psql = ("psql", "--username", "postgres", "--no-psqlrc", *args)
+            return _read("exec", "--no-TTY", POSTGRES, *psql, send=send)
+        return _once("owner", "psql", "--no-psqlrc", *args, send=send, env=owner)
+    except ConfigError as error:
+        if error.log:
+            error.title = "Postgres refused, or couldn't be reached."
+            error.hint = "Fix what it says is wrong, then run this again."
+        raise
+
+
+def _quoted(value: str) -> str:
+    """A value for psql's `\\set`."""
+    return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
+
+
 def last_lines(service: str) -> list[str]:
     text = _read("logs", "--no-color", "--no-log-prefix", "--tail", str(KEPT), service)
     return [line for line in text.splitlines() if line.strip()]
@@ -122,13 +211,19 @@ def _command(*args: str) -> list[str]:
     return ["docker", "compose", "--file", str(FILE), *args]
 
 
-def _open(*args: str, errors: int = subprocess.STDOUT) -> subprocess.Popen[bytes]:
+def _open(
+    *args: str,
+    errors: int = subprocess.STDOUT,
+    input: int = subprocess.DEVNULL,
+    env: Mapping[str, str] | None = None,
+) -> subprocess.Popen[bytes]:
     try:
         return subprocess.Popen(
             _command(*args),
-            stdin=subprocess.DEVNULL,
+            stdin=input,
             stdout=subprocess.PIPE,
             stderr=errors,
+            env={**os.environ, **(env or {})},
             start_new_session=True,  # Ctrl+C comes only to `gb`, which decides what to stop
         )
     except FileNotFoundError:
@@ -155,10 +250,13 @@ def _run(*args: str, said: Callable[[str], None] = lambda line: None) -> None:
         raise _explain(list(kept))
 
 
-def _read(*args: str) -> str:
-    process = _open(*args, errors=subprocess.PIPE)
+def _read(*args: str, send: str | None = None, env: Mapping[str, str] | None = None) -> str:
+    """Run a command and return what it printed. `send` is its input, and `env` is added to its
+    environment."""
+    given = subprocess.DEVNULL if send is None else subprocess.PIPE
+    process = _open(*args, errors=subprocess.PIPE, input=given, env=env)
     try:
-        output, errors = process.communicate()
+        output, errors = process.communicate(None if send is None else send.encode())
     finally:
         close(process)
     if process.returncode:

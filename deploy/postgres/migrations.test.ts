@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { after, afterEach, before, beforeEach, test } from "node:test";
+import { setTimeout } from "node:timers/promises";
+import { promisify } from "node:util";
+
+import postgres, { type Sql } from "postgres";
+
+import { migrate, status } from "./migrations.ts";
+
+const run = promisify(execFile);
+const SERVERS = join(import.meta.dirname, "../../server");
+const PARTS = { world: "characters", api: "user" }; // and a table each must have
+
+// A throwaway Postgres, on a port Docker picks.
+let container = "";
+let address = "";
+let admin: Sql;
+let sql: Sql;
+let folder: string;
+let count = 0;
+
+before(async () => {
+  const compose = join(import.meta.dirname, "../compose/local.yaml");
+  const images = ["compose", "--file", compose, "config", "--images", "postgres"];
+  const image = (await run("docker", images)).stdout.trim(); // the one `gb up` runs
+  const options = ["--env", "POSTGRES_HOST_AUTH_METHOD=trust", "--tmpfs", "/var/lib/postgresql"];
+  const args = ["run", "--detach", "--rm", "--publish", "127.0.0.1::5432", ...options, image];
+  container = (await run("docker", args)).stdout.trim();
+  const port = (await run("docker", ["port", container, "5432"])).stdout.trim();
+  address = `postgresql://postgres@${port}`;
+  admin = postgres(`${address}/postgres`, { max: 1 });
+  for (let tries = 0; ; tries++) {
+    try {
+      await admin`SELECT 1`;
+      break;
+    } catch (error) {
+      if (tries === 100) throw error;
+      await setTimeout(100);
+    }
+  }
+});
+
+after(async () => {
+  await sql?.end();
+  await admin?.end();
+  if (container) await run("docker", ["stop", "--time", "0", container]);
+});
+
+beforeEach(async () => {
+  await sql?.end();
+  const name = `test_${++count}`;
+  await admin`CREATE DATABASE ${admin(name)}`;
+  sql = postgres(`${address}/${name}`, { max: 2 });
+  folder = await mkdtemp(join(tmpdir(), "migrations-"));
+  await writeFile(join(folder, "0001_one.sql"), "CREATE TABLE one (id int);");
+});
+
+afterEach(() => rm(folder, { recursive: true }));
+
+const tables = async () => {
+  const rows = await sql<{ name: string }[]>`
+    SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`;
+  return rows.map((row) => row.name).filter((name) => name !== "schema_migrations");
+};
+
+for (const [part, table] of Object.entries(PARTS)) {
+  const ours = join(SERVERS, part, "migrations");
+
+  test(`an empty database gets the ${part}'s tables, once`, async () => {
+    assert.ok((await migrate(sql, ours)).includes("0000_init.sql"));
+    assert.ok((await tables()).includes(table));
+    assert.deepEqual(await migrate(sql, ours), []);
+  });
+
+  test(`the ${part}'s migrations include every change to its schema.ts`, async () => {
+    // Drizzle writes a file for whatever is missing. If this fails, run `pnpm generate` there.
+    await cp(ours, folder, { recursive: true });
+    const cwd = join(SERVERS, part);
+    const drizzle = join(cwd, "node_modules/.bin/drizzle-kit");
+    const options = ["--dialect", "postgresql", "--schema", "src/schema.ts", "--out"];
+    const args = ["generate", ...options, relative(cwd, folder)]; // it breaks absolute paths
+    const { stdout } = await run(drizzle, args, { cwd });
+    assert.match(stdout, /No schema changes/); // it also exits with 0 when it fails
+  });
+}
+
+test("only new files are applied, in order", async () => {
+  await migrate(sql, folder);
+  await writeFile(join(folder, "0003_three.sql"), "CREATE TABLE three AS SELECT * FROM two;");
+  await writeFile(join(folder, "0002_two.sql"), "CREATE TABLE two (id int);");
+  assert.deepEqual(await migrate(sql, folder), ["0002_two.sql", "0003_three.sql"]);
+});
+
+test("a file that changed after it was applied is refused", async () => {
+  await migrate(sql, folder);
+  await writeFile(join(folder, "0001_one.sql"), "CREATE TABLE one (id bigint);");
+  await assert.rejects(migrate(sql, folder), /0001_one.sql changed after it was applied/);
+});
+
+test("an applied file that has gone, or a new one before it, is refused", async () => {
+  await migrate(sql, folder);
+  await writeFile(join(folder, "0000_zero.sql"), "CREATE TABLE zero (id int);");
+  await assert.rejects(migrate(sql, folder), /New files go after every applied one/);
+  await rm(join(folder, "0000_zero.sql"));
+  await rm(join(folder, "0001_one.sql"));
+  await assert.rejects(migrate(sql, folder), /the next file here is missing/);
+  assert.deepEqual(await tables(), ["one"]);
+});
+
+test("a migration that fails leaves nothing behind", async () => {
+  await writeFile(join(folder, "0002_two.sql"), "CREATE TABLE two (id int); SELECT nonsense;");
+  await assert.rejects(migrate(sql, folder), /nonsense/);
+  assert.deepEqual(await tables(), []);
+});
+
+test("two runs at once take turns", async () => {
+  const both = await Promise.all([migrate(sql, folder), migrate(sql, folder)]);
+  assert.deepEqual(both.flat(), ["0001_one.sql"]);
+});
+
+test("status says what is applied and what is waiting, and changes nothing", async () => {
+  assert.deepEqual(await status(sql, folder), { applied: [], pending: ["0001_one.sql"] });
+  const [made] = await sql`SELECT to_regclass('schema_migrations') AS name`;
+  assert.equal(made?.name, null);
+  await migrate(sql, folder);
+  await writeFile(join(folder, "0002_two.sql"), "CREATE TABLE two (id int);");
+  const expected = { applied: ["0001_one.sql"], pending: ["0002_two.sql"] };
+  assert.deepEqual(await status(sql, folder), expected);
+  assert.deepEqual(await tables(), ["one"]);
+  await writeFile(join(folder, "0001_one.sql"), "CREATE TABLE one (id bigint);");
+  await assert.rejects(status(sql, folder), /changed after it was applied/);
+});
+
+for (const end of ["COMMIT", "/* x */ commit", "END", "ROLLBACK", "ABORT"]) {
+  test(`a migration that ends the transaction with ${end} leaves nothing behind`, async () => {
+    const body = `CREATE TABLE two (id int); ${end}; SELECT nonsense;`;
+    await writeFile(join(folder, "0002_two.sql"), body);
+    await assert.rejects(migrate(sql, folder), /^Error: 0002_two.sql: .*transaction/);
+    assert.deepEqual(await tables(), []);
+  });
+}
+
+test("a migration can hold a function, and a column with an awkward name", async () => {
+  const body = `CREATE TABLE two (
+    id int,
+    commit text
+  );
+  CREATE FUNCTION f() RETURNS int LANGUAGE plpgsql AS $$ BEGIN RETURN 1; END $$;`;
+  await writeFile(join(folder, "0002_two.sql"), body);
+  assert.ok((await migrate(sql, folder)).includes("0002_two.sql"));
+});
+
+test("the running login can read what was applied, but not rewrite it", async () => {
+  const [{ name } = { name: "" }] = await sql<{ name: string }[]>`SELECT current_database() AS name`;
+  await sql`CREATE ROLE ${sql(name)}`;
+  await sql`ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${sql(name)}`;
+  await migrate(sql, folder);
+  const can = async (table: string, privilege: string) => {
+    const [row] = await sql`SELECT has_table_privilege(${name}, ${table}, ${privilege}) AS yes`;
+    return row?.yes;
+  };
+  assert.equal(await can("schema_migrations", "SELECT"), true);
+  for (const change of ["INSERT", "UPDATE", "DELETE"]) {
+    assert.equal(await can("schema_migrations", change), false);
+    assert.equal(await can("one", change), true);
+  }
+});

@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections import defaultdict
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from pathlib import Path
@@ -156,11 +157,43 @@ def test_docs_that_already_run_are_left_alone(docker: Docker) -> None:
 def test_naming_a_part_leaves_the_docs_alone(
     docker: Docker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(env_files, "load", lambda *args, **kwargs: {})
-    assert gb("up", "world").exit_code == 1  # nothing ran, so it mustn't look like it did
-    assert docker.calls == []
+    monkeypatch.setattr(env_files, "load", lambda *args, **kwargs: defaultdict(str))
+    assert gb("up", "voice").exit_code == 1  # nothing ran, so it mustn't look like it did
+    assert docker.calls == []  # and it has no database
+    assert gb("up", "world").exit_code == 0
+    assert "docs" not in (docker.home / "calls").read_text()
     assert gb("up").exit_code == 0
-    assert docker.state == "running"
+    assert "docs" in (docker.home / "calls").read_text()
+
+
+def test_a_part_with_a_database_gets_it_ready(
+    docker: Docker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(env_files, "load", lambda *args, **kwargs: defaultdict(str))
+    result = gb("up", "world")
+    assert [call for call in docker.calls if call != "ps"] == ["up", "exec", "build", "run"]
+    assert "gb logs postgres" in result.output
+
+
+@pytest.mark.parametrize(
+    ("command", "title"),
+    [("exec", "database couldn't be created"), ("run", "database's migrations stopped")],
+)
+def test_a_database_that_fails_shows_why(
+    docker: Docker, monkeypatch: pytest.MonkeyPatch, command: str, title: str
+) -> None:
+    monkeypatch.setattr(env_files, "load", lambda *args, **kwargs: defaultdict(str))
+    docker.fails(command, "the reason")
+    error = gb("up", "world").exception
+    assert isinstance(error, ConfigError)
+    assert title in error.title
+    assert list(error.log) == ["the reason"]
+
+
+def test_postgres_that_is_stopped_says_how_to_start_it(docker: Docker) -> None:
+    error = gb("logs", "postgres").exception
+    assert isinstance(error, ConfigError)
+    assert "gb up world" in error.hint
 
 
 def test_down_keeps_data(docker: Docker) -> None:

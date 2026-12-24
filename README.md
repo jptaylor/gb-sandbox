@@ -10,7 +10,7 @@ advanced tool calling and low latency voice.
 
 ➡️ [Join the play test](https://www.gradient-bang.com)
 
-> Early days: running and deploying the game only print what they would do.
+> Early days: `gb up` starts only the docs and the databases. Playing and deploying only print what they would do.
 
 The docs start at [Getting started](docs/index.md). `gb up docs` serves them at `localhost:5180`.
 

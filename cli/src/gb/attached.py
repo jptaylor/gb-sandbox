@@ -116,7 +116,8 @@ def follow(services: Sequence[str]) -> None:
     """Only look. Ctrl+C ends this and nothing else."""
     for service in services:
         if not compose.container(service):
-            raise ConfigError(f"{service} isn't running.", hint=f"Start it with: gb up {service}")
+            again = compose.SERVICES[service]
+            raise ConfigError(f"{service} isn't running.", hint=f"Start it with: gb up {again}")
     try:
         # With nobody there to press Ctrl+C, show what there is and end.
         _show(services, follow=sys.stdin.isatty(), tail=50)
@@ -197,7 +198,8 @@ def _say_why(services: Sequence[str]) -> None:
     raise ConfigError(
         f"{names} stopped without being asked to.",
         [f"{name} ended with code {found.exit_code}" for name, found in left.items()],
-        hint=f"Its last lines are above. Start it again with: gb up {' '.join(left)} --attach",
+        hint="Its last lines are above. Start it again with: "
+        f"gb up {' '.join(compose.SERVICES[name] for name in left)} --attach",
     )
 
 
