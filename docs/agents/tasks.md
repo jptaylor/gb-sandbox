@@ -34,7 +34,7 @@ Placeholders for now, listed from the task agent's code. Each links to its argum
 | `GB_TASK_MAX_CORP_RUNS` | How many corp ships one character can have on tasks at once |
 | `GB_TASKS_OUTLIVE_SESSION` | Nothing yet. It's for tasks that could carry on without the player, which aren't built |
 
-`gb config voice` shows their values.
+`gb env show voice` shows their values.
 
 ## What it needs
 

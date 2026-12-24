@@ -3,8 +3,8 @@
 Sets up, checks, deploys and operates an environment, and serves the docs. Only that: tools for changing
 the code are standard ones, set up at the root. `gb <command> --help` explains each command.
 
-**Working today:** `setup`, `env`, `config`, `check`, `up docs`, and `down` for the docs. The
-rest print what they would do.
+**Working today:** `setup` and `env`, and `up`, `logs` and `down` for the docs. The rest print what they would do, then
+fail.
 
 ## Environments
 
@@ -19,12 +19,12 @@ rest print what they would do.
 - Clients aren't in it. Each keeps its own `.env`.
 - Commands act on `local` unless you pass `--target`. A `protected` environment needs its name typed first.
 
-`gb config --target dev` shows every value and where it came from.
+`gb env show --target dev` shows every value and where it came from.
 
 ## Deploying
 
-Separate from releasing. Put the versions in the file, then use `plan`, `deploy` and `status`, on `dev` first
-and then `prod`. The world server deploys first and rolls back last.
+Separate from releasing. Put the versions in the file, then use `deploy --dry-run`, `deploy` and `status`, on `dev`
+first and then `prod`. The world server deploys first and rolls back last.
 
 Each part's `host` picks a module in `src/gb/hosts/`. Pipecat Cloud runs only `voice`, and reaches the world
 server over the internet, so that needs a `wss://` address. Its guide is in `deploy/vendor/pipecat-cloud/`.
@@ -42,6 +42,10 @@ An environment's `database` is `docker`, which `gb` runs, or `external`, any Pos
 | A database spec | A module in `src/gb/databases/`, listed in its `__init__.py` |
 | An environment | A section in `deploy/environments.yaml`, its name in the `only` of each secret it needs, then `gb setup --target <name>` |
 
-`src/gb/compose.py` runs `deploy/compose/local.yaml`, which so far holds only the docs.
+`src/gb/compose.py` runs `deploy/compose/local.yaml`, which so far holds only the docs. `src/gb/attached.py` keeps it in
+a terminal.
+
+Everything printed goes through `src/gb/output.py`, so every command looks the same. Raise a `ConfigError` for anything
+that goes wrong, and always say what to do about it. Check for a terminal before asking anything.
 
 An installed `gb` acts on the checkout you are standing in: `src/gb/checkout.py`.

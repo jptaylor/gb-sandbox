@@ -56,7 +56,9 @@ def read(env: str, known: Mapping[str, Secret]) -> dict[str, str]:
             )
         values[name] = value
     if problems:
-        raise ConfigError(f"{show(path)} has problems.", problems)
+        raise ConfigError(
+            f"{show(path)} has problems.", problems, hint=f"Correct them in {show(path)}"
+        )
     return values
 
 
@@ -80,7 +82,11 @@ def load(
         if not values.get(name)
     ]
     if missing:
-        raise ConfigError(f"{show(path_for(env))} is missing secrets.", missing)
+        raise ConfigError(
+            f"{show(path_for(env))} is missing secrets.",
+            missing,
+            hint=f"Fill them in, then check with: gb env check --target {env}",
+        )
     return {name: values[name] for name in needed}
 
 

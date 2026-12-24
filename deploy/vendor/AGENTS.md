@@ -7,7 +7,7 @@ scripts it needs. `gb` doesn't set them up. It only needs the settings and secre
 - Put settings in `deploy/environments.yaml` and secrets in `deploy/.env.<name>`. Never open that file, because
   it would show you every secret. Write to it with a command, and never print a secret, paste it in a chat or commit it.
   Many vendors' tools print secrets unless told not to, so check first.
-- Finish with `gb check --target <name>`.
+- Finish with `gb env check --target <name>`.
 - To add a vendor, add a folder with an `AGENTS.md`. Keep its name out of every part's code. `gb` may name a host, but
   never a database provider.
 

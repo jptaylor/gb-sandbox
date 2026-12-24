@@ -7,7 +7,7 @@ It stops before the agents, so nobody can play yet at the end of it.
 
 > [!WARNING] Not all of this works yet
 > You can do steps 1 to 3 today, apart from the TODOs, but nobody has tried the vendor guides yet. In step 4, `gb` only
-> prints what it would do, and there are no parts to deploy yet.
+> prints what it would do and then fails, and there are no parts to deploy yet.
 
 ## 1. Get what you need
 
@@ -43,13 +43,13 @@ In `deploy/environments.yaml`, under `dev`, replace the placeholders:
    | `PIPECAT_CLOUD_API_KEY` | The public key from step 1 |
 
 3. Back the file up in a password manager. It's the only copy.
-4. Run `gb check --target dev`. Until you set up the agents, it should list only `OPENAI_API_KEY` and
+4. Run `gb env check --target dev`. Until you set up the agents, it should list only `OPENAI_API_KEY` and
    `DEEPGRAM_API_KEY` as missing. It doesn't connect to
    anything yet, or notice a placeholder you left in step 2.
 
 ## 4. Deploy
 
-1. Run `gb plan world api --target dev` to see what will happen.
+1. Run `gb deploy world api --target dev --dry-run` to see what will happen.
 2. Run `gb deploy world api --target dev`. It creates the databases and their logins, sets up the
    tables, then starts the world server and the API.
 3. Run `gb status --target dev`. The world server and the API should be healthy. The voice agent isn't there yet.

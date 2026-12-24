@@ -3,7 +3,7 @@
 Every `gb` command, written from the code.
 
 > [!WARNING] Early days
-> `setup`, `environment`, `config`, `check` and `up docs` work today, and `down` stops the docs. The rest only print
-> what they would do.
+> `setup` and `env` work today, and `up`, `logs` and `down` work for the docs. The rest print what they would do, then
+> fail, so that a script never takes one for a success.
 
 <!--@include: ./generated/cli.md{3,}-->

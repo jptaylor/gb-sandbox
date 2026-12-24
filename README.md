@@ -29,24 +29,26 @@ If `gb` already means something else in your shell, use `uv run gb` from this fo
 ## Play it locally
 
 ```bash
-gb setup    # create your secrets file, then fill in the keys it lists
-gb check    # check that everything is ready
-gb up       # start the game
-gb play     # open the terminal client
-gb down     # stop, and keep your data
+gb setup     # create your secrets file, then fill in the keys it lists
+gb env check # check that everything is ready
+gb up        # start the game in the background
+gb play      # open the terminal client
+gb down      # stop, and keep your data
 ```
+
+`gb up --attach` keeps the game in your terminal instead, where Ctrl+C stops it.
 
 To work on one part, `gb watch world` runs it from source and `gb logs voice` follows its logs.
 
 ## Deploy it
 
 ```bash
-gb env                           # list the environments
-gb setup --target dev            # once for each environment
-gb check --target dev            # check its settings and secrets
-gb plan --target dev             # see what would change
-gb deploy --all --target dev     # deploy
-gb status --target dev           # see what is running
+gb env                               # list the environments
+gb setup --target dev                # once for each environment
+gb env check --target dev            # check its settings and secrets
+gb deploy --dry-run --target dev     # see what would change
+gb deploy --all --target dev         # deploy
+gb status --target dev               # see what is running
 ```
 
 Run `gb` for every command.

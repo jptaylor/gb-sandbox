@@ -25,12 +25,24 @@ PART_KEYS = ("host", "address", "url", "version", "settings")
 type Scalar = str | int | float | bool
 
 
+CORRECT = "Correct the file, then check it with: gb env check"
+RESTORE = "Put back the last version with: git restore deploy/environments.yaml"
+
+
 class ConfigError(Exception):
     """Something to fix, with every problem found rather than only the first."""
 
-    def __init__(self, title: str, problems: Iterable[str] = (), hint: str = ""):
+    def __init__(
+        self,
+        title: str,
+        problems: Iterable[str] = (),
+        *,
+        hint: str,  # what to do about it
+        log: Iterable[str] = (),  # the last lines of whatever failed
+    ):
         super().__init__(title)
         self.title, self.problems, self.hint = title, tuple(problems), hint
+        self.log = tuple(log)
 
 
 @dataclass(frozen=True)
@@ -61,9 +73,8 @@ class Environment:
     def pick(self, names: Iterable[str]) -> list[Part]:
         """The named parts in deploy order, or all of them when none are named."""
         wanted = list(names) or list(self.parts)
+        known(wanted, PARTS)
         for name in wanted:
-            if name not in PARTS:
-                raise ConfigError(f'There is no part called "{name}".{closest(name, PARTS)}')
             if name not in self.parts:
                 raise ConfigError(
                     f"{self.name} doesn't run {name}.",
@@ -102,6 +113,16 @@ def parts_in(group: object) -> tuple[str, ...]:
     return tuple(name.strip() for name in str(group).split(","))
 
 
+def known(names: Iterable[str], choices: tuple[str, ...]) -> None:
+    """Refuse a part that doesn't exist, and say what does."""
+    for name in names:
+        if name not in choices:
+            raise ConfigError(
+                f'There is no part called "{name}".{closest(name, choices)}',
+                hint=f"Choose from {', '.join(choices)}.",
+            )
+
+
 def closest(name: object, options: Iterable[str]) -> str:
     match = difflib.get_close_matches(str(name), list(options), n=1)
     return f' Did you mean "{match[0]}"?' if match else ""
@@ -128,22 +149,24 @@ class Config:
         if not self.names:
             problems.append("no environments are defined")
         if problems:
-            raise ConfigError("deploy/environments.yaml has problems.", problems)
+            raise ConfigError("deploy/environments.yaml has problems.", problems, hint=CORRECT)
 
     @staticmethod
     def _read(path: Path) -> dict[str, Any]:
         try:
             data = yaml.load(path.read_text(), Loader=_Loader)  # noqa: S506 (a SafeLoader)
         except FileNotFoundError:
-            raise ConfigError("deploy/environments.yaml is missing.") from None
+            raise ConfigError("deploy/environments.yaml is missing.", hint=RESTORE) from None
         except yaml.MarkedYAMLError as error:
             mark = error.problem_mark
             where = f"line {mark.line + 1}: " if mark else ""
             raise ConfigError(
-                "deploy/environments.yaml isn't valid YAML.", [f"{where}{error.problem}"]
+                "deploy/environments.yaml isn't valid YAML.",
+                [f"{where}{error.problem}"],
+                hint=CORRECT,
             ) from None
         if not isinstance(data, dict):
-            raise ConfigError("deploy/environments.yaml is empty.")
+            raise ConfigError("deploy/environments.yaml is empty.", hint=RESTORE)
         return data
 
     def _secrets(self, problems: list[str]) -> dict[str, Secret]:
@@ -244,7 +267,11 @@ class Config:
             self._check_database(name, DATABASES[database], parts, problems)
         self._check_reachable(parts, problems)
         if problems:
-            raise ConfigError(f"{name} has problems in deploy/environments.yaml.", problems)
+            raise ConfigError(
+                f"{name} has problems in deploy/environments.yaml.",
+                problems,
+                hint=f"{CORRECT} --target {name}",
+            )
         return Environment(
             name, protected, _with_addresses(parts, from_source), database, from_source
         )
