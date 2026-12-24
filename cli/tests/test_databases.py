@@ -213,6 +213,74 @@ def test_other_passwords_are_put_right_where_they_are_wrong(
     assert "gb db migrate --target prod" in error.hint
 
 
+def test_a_script_reads_only_what_a_query_found(
+    running: list[tuple[str, str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[str, ...]] = []
+
+    def answer(*args: str) -> compose.Answer:
+        asked.append(args)
+        return compose.Answer(["id", "name"], [["1", "Ada\x1b[2J"], ["2", None]], more=True)
+
+    monkeypatch.setattr(compose, "query", answer)
+    result = CliRunner().invoke(app, ["db", "sql", "SELECT 1", "--database", "api"])
+    assert result.exit_code == 0
+    assert result.stdout == "id\tname\n1\tAda�[2J\n2\tnull\n"
+    assert "first 2 rows" in result.stderr
+    [(part, address, text)] = asked
+    assert (part, text) == ("api", "SELECT 1")
+    assert address.startswith("postgresql://api:")
+
+
+@pytest.mark.parametrize("args", [(), ("world",)])
+def test_a_reset_always_needs_its_name_and_never_runs_on_prod(
+    monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...]
+) -> None:
+    dropped: list[object] = []
+    monkeypatch.setattr(compose, "drop_databases", lambda *args: dropped.append(args))
+    reset = ["db", "reset", *args]
+    for options, said in (
+        ([], "needs confirming"),
+        (["--confirm", "dev"], "the target is local"),
+        (["--target", "prod", "--confirm", "prod"], "is protected"),
+    ):
+        error = CliRunner().invoke(app, [*reset, *options]).exception
+        assert isinstance(error, ConfigError)
+        assert said in error.title
+    assert dropped == []
+
+
+def test_a_reset_deletes_only_what_was_asked_and_nothing_in_use(postgres: str) -> None:
+    owner = {"PGUSER": "owner", "PGDATABASE": "start"}
+    if ask(postgres, "world", "world", "SELECT to_regrole('owner')", WORLD) == "":
+        owner = None
+
+    def inside(*args: str, send: str = "", **kwargs: Any) -> str:
+        env = [f"--env={name}={value}" for name, value in (owner or {}).items()]
+        psql = args[args.index("psql") :]
+        done = docker("exec", *env, postgres, *psql)
+        assert done.returncode == 0, done.stderr
+        return done.stdout.strip()
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(compose, "_read", inside)
+        sleep = ["docker", "exec", postgres, "psql", "--username=postgres", "--dbname=world"]
+        busy = subprocess.Popen(
+            [*sleep, "--command=SELECT pg_sleep(30)"], stdout=subprocess.DEVNULL
+        )
+        deadline = time.monotonic() + 10
+        while compose.in_use(SETTINGS, owner) != ["world"]:
+            assert time.monotonic() < deadline
+        end = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'world'"
+        docker("exec", postgres, "psql", "--username=postgres", "--command", end)
+        busy.wait(timeout=10)
+        assert compose.in_use(SETTINGS, owner) == []
+        assert compose.not_ours([*SETTINGS, "postgres"], owner) == ["postgres"]
+        compose.drop_databases(["world"], owner)
+        assert not compose.has_database("world", owner)
+        assert compose.has_database("api", owner)
+
+
 def test_an_interrupted_migration_is_ended(monkeypatch: pytest.MonkeyPatch) -> None:
     """Compose leaves it working, so it would still be applied."""
     named: list[str] = []

@@ -4,6 +4,7 @@ In a terminal it's live and in colour, using the terminal's own colours so that 
 background. Anywhere else, such as in a script or an agent, it's plain lines.
 """
 
+import re
 import time
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
@@ -79,9 +80,10 @@ def heading(env: Environment, action: str) -> None:
 
 
 def title(env: str, action: str, protected: bool = False) -> None:
+    screen = out if out.is_terminal else err  # so a script reads only what was found
     style = "bold white on red" if protected else "bold cyan"
     name = f"[{style}] {escape(env)} [/]" if protected else f"[{style}]{escape(env)}[/]"
-    out.print(f"[cyan]◢◢◢[/] [bold]gb {escape(action)}[/] [dim]·[/] {name}\n")
+    screen.print(f"[cyan]◢◢◢[/] [bold]gb {escape(action)}[/] [dim]·[/] {name}\n")
 
 
 def mark(state: str, text: str) -> None:
@@ -104,6 +106,49 @@ def commands(rows: Iterable[tuple[str, str]]) -> None:
     out.print(table)
 
 
+def rows(columns: list[str], found: list[list[str | None]]) -> None:
+    """What a query found. A table if it fits, or each row down the page. Outside a terminal, one
+    line for each row, with tabs between."""
+    columns = [clean(name) for name in columns]
+    if not columns:
+        return
+    if not out.is_terminal:
+        for row in (columns, *found):
+            line = ("null" if cell is None else clean(cell) for cell in row)
+            cells = (cell.replace("\t", "\\t").replace("\n", "\\n") for cell in line)
+            print("\t".join(cells), file=out.file, flush=True)  # Rich turns tabs into spaces
+        return
+    cells = [
+        [Text("null", "dim") if c is None else Text(clean(c).expandtabs(4)) for c in row]
+        for row in found
+    ]
+    table = Table(box=None, pad_edge=False, header_style="bold")
+    for name in columns:
+        table.add_column(Text(name))
+    for row in cells:
+        table.add_row(*row)
+    endless = out.options.update(width=1_000_000)  # or it says that everything fits
+    if out.measure(table, options=endless).maximum <= out.width:
+        out.print(table)
+        return
+    for number, row in enumerate(cells):
+        table = Table(box=None, pad_edge=False, show_header=False)
+        table.add_column(style="bold", overflow="fold", max_width=out.width // 2)
+        table.add_column(overflow="fold")
+        for name, cell in zip(columns, row, strict=True):
+            table.add_row(Text(name), cell)
+        if number:
+            out.print()
+        out.print(table)
+
+
+def clean(text: str) -> str:
+    """Without control codes, which could change what a terminal shows. Players choose some of what
+    we print, such as names."""
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", text)  # colours, which logs often have
+    return "".join(c if c.isprintable() or c in "\n\t" else "�" for c in plain)
+
+
 def stub(only: str = "") -> None:
     """End a command that isn't built. It fails, so that a script never takes it for a success.
     `only` names the part that is a stub, when the rest really ran."""
@@ -121,14 +166,17 @@ def problem(error: ConfigError) -> None:
             err.print(f"  • {escape(line)}")
         err.print(escape(error.hint))
         for line in error.log:
-            err.print(f"  | {escape(line)}")
+            err.print(f"  | {escape(clean(line))}")
         return
     parts: list[RenderableType] = [Text(f"• {line}") for line in error.problems]
     fix = Table.grid(padding=(0, 2))
     fix.add_row(Text("Fix", "dim"), Text(error.hint))
     parts += [Text(), fix] if parts else [fix]
     if error.log:
-        parts += [Text("\nLast lines", "dim"), *(Text(f"  {line}", "red") for line in error.log)]
+        parts += [
+            Text("\nLast lines", "dim"),
+            *(Text(f"  {clean(line)}", "red") for line in error.log),
+        ]
     heading = f"[bold red]{escape(error.title)}[/]"
     width = min(err.width, WIDEST)
     # Without soft_wrap, long lines fold inside the box instead of breaking it.

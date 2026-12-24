@@ -10,7 +10,9 @@ Running, deploying and operating the game are stubs that say what they would do,
 import json
 import signal
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import partial
 from typing import Annotated, Literal
 
@@ -26,10 +28,12 @@ from gb.output import (
     Steps,
     banner,
     commands,
+    err,
     heading,
     mark,
     out,
     problem,
+    rows,
     stub,
     title,
     would,
@@ -43,7 +47,7 @@ app = typer.Typer(
 )
 environments = typer.Typer(help="List the environments, or look at one. Works today.")
 db = typer.Typer(
-    no_args_is_help=True, help="Check, migrate, back up, restore or reset the databases."
+    no_args_is_help=True, help="Check, query, migrate, back up, restore or reset the databases."
 )
 
 RUN = "Run it on this machine"
@@ -193,22 +197,41 @@ def _start_docs() -> bool:
     return untouched
 
 
-def _start_databases(target: str, names: list[str]) -> bool:
-    """Give each part its database, logins and tables, after starting Postgres if it's ours. Also
-    says whether ours was running already."""
+def _start_databases(target: str, names: list[str], empty: bool = False) -> bool:
+    """Give each part its database, logins and tables, after starting Postgres if it's ours. `empty`
+    deletes what they hold first. Also says whether ours was running already."""
     config = Config()
     env = config.environment(target)
     spec = database(env)
     secrets = _own_secrets(config, env)
     owner = spec.owner and spec.owner(secrets)
     untouched = False
-    first = ["Start Postgres"] if spec.only_here else []
+    delete = f"Delete the {' and '.join(names)} data"
+    first = [*(["Start Postgres"] if spec.only_here else []), *([delete] if empty else [])]
     with Steps(*first, *(f"Set up the {name} database" for name in names)) as steps:
         if spec.only_here:
             with steps.run("Start Postgres") as step:
                 step.note = "waiting until it answers"
                 _, untouched = compose.start(compose.POSTGRES)
                 step.note = "already running" if untouched else "ready"
+        if empty:
+            with steps.run(delete):
+                if others := compose.not_ours(names, owner):
+                    raise ConfigError(
+                        f"gb didn't create the {' and '.join(others)} database there, so it won't "
+                        "delete it.",
+                        hint="Look at whose it is, and rename or delete it yourself.",
+                    )
+                if busy := compose.in_use(names, owner):
+                    raise ConfigError(
+                        f"Something still uses the {' and '.join(busy)} data. Nothing was deleted.",
+                        hint="Stop the world and API there, and anything else that's connected.",
+                    )
+                try:
+                    compose.drop_databases(names, owner)
+                except ConfigError as error:
+                    error.hint = "Some of it may be gone. Running this again finishes the job."
+                    raise
         for name in names:
             with steps.run(f"Set up the {name} database") as step:
                 compose.create_database(name, secrets, owner)
@@ -536,35 +559,40 @@ def call(
 def db_status(target: Target = "local") -> None:
     """Show which migrations each database has had, and which are waiting. Changes nothing, and
     fails if one it has had was edited. Works today."""
-    config = Config()
-    env = config.environment(target)
-    spec = database(env)
-    secrets = _own_secrets(config, env)
-    owner = spec.owner and spec.owner(secrets)
-    heading(env, "db status")
-    if spec.only_here:
-        found = compose.container(compose.POSTGRES)
-        if not found or not found.healthy:
-            again = compose.SERVICES[compose.POSTGRES]
-            raise ConfigError("Postgres isn't running.", hint=f"Start it with: gb up {again}")
+    look = _look(target, "db status")
     for name in SETTINGS:
         out.print(f"[bold]{name}[/] database")
-        if not compose.has_database(name, owner):
-            create = f"gb up {name}" if spec.only_here else f"gb db migrate --target {target}"
-            mark("needs you", f"not created yet. Create it with: {create}")
+        if not compose.has_database(name, look.owner):
+            mark("needs you", f"not created yet. Create it with: {look.create(name)}")
             continue
-        login = secrets[password(name)]  # the running one, because this only reads
-        address = spec.address(name, name, login, secrets, True)
-        try:
-            listed = compose.list_migrations(name, address)
-        except ConfigError as error:
-            if any("password authentication failed" in line for line in error.log):
-                file = env_files.show(env_files.path_for(target))
-                error.title = f"The {name} database has other passwords than {file}."
-                error.hint = f"Give it the ones in that file with: gb db migrate --target {target}"
-            raise
+        with look.passwords(name):
+            listed = compose.list_migrations(name, look.address(name))
         for line in listed:
             mark("done" if line.startswith("applied") else "waiting", line)
+
+
+@db.command("sql")
+def db_sql(
+    query: Annotated[str, typer.Argument(help="For example 'SELECT * FROM characters'.")],
+    name: Annotated[
+        Literal["world", "api"], typer.Option("--database", "-d", help="Which one to ask.")
+    ] = "world",
+    target: Target = "local",
+) -> None:
+    """Run one query that can only read, and show what it finds. Works today.
+
+    A plain query hides passwords and sign-in tokens, but not other personal details."""
+    look = _look(target, "db sql")
+    if not compose.has_database(name, look.owner):
+        raise ConfigError(
+            f"The {name} database isn't created yet.", hint=f"Create it with: {look.create(name)}"
+        )
+    with look.passwords(name):
+        found = compose.query(name, look.address(name), query)
+    rows(found.columns, found.rows)
+    count = f"{len(found.rows)} row{'' if len(found.rows) == 1 else 's'}"
+    screen = out if out.is_terminal else err
+    screen.print(f"\n[dim]{f'Only the first {count}' if found.more else count}[/]")
 
 
 @db.command("migrate")
@@ -603,18 +631,71 @@ def db_restore(
 
 @db.command("reset")
 def db_reset(
+    part: Annotated[
+        Literal["world"] | None,
+        typer.Argument(help="Only the world, which keeps everyone's accounts."),
+    ] = None,
     target: Target = "local",
     confirm_target: Confirm = None,
 ) -> None:
-    """Delete all data and start again. Always asks first, and never runs on a protected one."""
-    if Config().environment(target).protected:
+    """Delete all data and start again, or only the world's. Always asks first, saves no backup, and
+    never runs on a protected environment. Works today."""
+    env = Config().environment(target)
+    if env.protected:
         raise ConfigError(
             f"{target} is protected, so its data can't be reset.",
             hint="Reset another environment with --target.",
         )
-    steps = ["stop everything", "delete both databases", *_database(target).create]
-    steps.append("migrate and create the first world")
-    _operate(target, "db reset", steps, confirm_target, destructive=True, own=True)
+    database(env)  # before asking anything
+    names = [part] if part else list(SETTINGS)
+    confirm(env, f"delete the {' and '.join(names)} data", confirm_target, always=True)
+    heading(env, f"db reset {part or ''}".rstrip())
+    _start_databases(target, names, empty=True)
+
+
+@dataclass(frozen=True)
+class Look:
+    """What it takes to read an environment's databases. It signs in as the parts do, which can't
+    change how a database is built."""
+
+    target: str
+    spec: Database
+    secrets: Mapping[str, str]
+    owner: compose.Owner
+
+    def address(self, name: str) -> str:
+        return self.spec.address(name, name, self.secrets[password(name)], self.secrets, True)
+
+    def create(self, name: str) -> str:
+        """The command that creates a missing one."""
+        return f"gb up {name}" if self.spec.only_here else f"gb db migrate --target {self.target}"
+
+    @contextmanager
+    def passwords(self, name: str) -> Iterator[None]:
+        """Say what to do when the secrets file has other ones than the database."""
+        try:
+            yield
+        except ConfigError as error:
+            if any("password authentication failed" in line for line in error.log):
+                file = env_files.show(env_files.path_for(self.target))
+                error.title = f"The {name} database has other passwords than {file}."
+                again = f"gb db migrate --target {self.target}"
+                error.hint = f"Give it the ones in that file with: {again}"
+            raise
+
+
+def _look(target: str, action: str) -> Look:
+    config = Config()
+    env = config.environment(target)
+    spec = database(env)
+    secrets = _own_secrets(config, env)
+    heading(env, action)
+    if spec.only_here:
+        found = compose.container(compose.POSTGRES)
+        if not found or not found.healthy:
+            again = compose.SERVICES[compose.POSTGRES]
+            raise ConfigError("Postgres isn't running.", hint=f"Start it with: gb up {again}")
+    return Look(target, spec, secrets, spec.owner and spec.owner(secrets))
 
 
 def _own_secrets(config: Config, env: Environment) -> dict[str, str]:

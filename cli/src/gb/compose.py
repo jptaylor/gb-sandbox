@@ -29,6 +29,13 @@ class Container:
     port: int | None
 
 
+@dataclass(frozen=True)
+class Answer:
+    columns: list[str]
+    rows: list[list[str | None]]
+    more: bool  # there were others, left out
+
+
 def container(service: str) -> Container | None:
     """What Docker knows about a service, or None if it has no container."""
     found = _read("ps", "--all", "--format", "json", service).splitlines()
@@ -100,6 +107,42 @@ def has_database(part: str, owner: Owner = None) -> bool:
     return bool(_psql(owner, "--tuples-only", "--command", ask))
 
 
+def in_use(parts: Iterable[str], owner: Owner = None) -> list[str]:
+    """The databases that something is connected to."""
+    names = ", ".join(f"'{part}'" for part in parts)
+    # Postgres's own cleanup has no user.
+    ask = f"""SELECT DISTINCT datname FROM pg_stat_activity WHERE datname IN ({names})
+        AND usesysid IS NOT NULL ORDER BY 1"""
+    return _psql(owner, "--tuples-only", "--no-align", "--command", ask).split()
+
+
+def not_ours(parts: Iterable[str], owner: Owner = None) -> list[str]:
+    """The databases with one of our names that `gb` didn't make."""
+    names = ", ".join(f"'{part}'" for part in parts)
+    ask = f"""SELECT datname FROM pg_database WHERE datname IN ({names})
+        AND pg_get_userbyid(datdba) <> datname || '_migrate' ORDER BY 1"""
+    return _psql(owner, "--tuples-only", "--no-align", "--command", ask).split()
+
+
+def drop_databases(parts: Iterable[str], owner: Owner = None) -> None:
+    """Delete them and everything in them. Postgres refuses while anything is connected."""
+    drops = [word for part in parts for word in ("--command", f"DROP DATABASE IF EXISTS {part}")]
+    _psql(owner, "--set", "ON_ERROR_STOP=1", *drops)
+
+
+def query(part: str, address: str, text: str) -> Answer:
+    """What one query finds. It can only read."""
+    build(service := f"{part}-migrate", lambda line: None)
+    env = {"GB_MIGRATE_URL": address, "GB_QUERY": text}
+    try:
+        return Answer(**json.loads(_once(service, "node", "main.ts", "query", env=env)))
+    except ConfigError as error:
+        if error.log:
+            error.title = "The query didn't run."
+            error.hint = "Fix what it says is wrong. This takes one query, which can only read."
+        raise
+
+
 def migrate(part: str, address: str, said: Callable[[str], None]) -> str:
     """Apply a part's new migrations, from this checkout, and say which."""
     return _migrations(part, address, said)
@@ -107,7 +150,7 @@ def migrate(part: str, address: str, said: Callable[[str], None]) -> str:
 
 def list_migrations(part: str, address: str) -> list[str]:
     """Each one, with whether it's applied or waiting."""
-    listed = _migrations(part, address, lambda line: None, "node", "migrate.ts", "status")
+    listed = _migrations(part, address, lambda line: None, "node", "main.ts", "status")
     return [line.strip() for line in listed.splitlines()]
 
 
