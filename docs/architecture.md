@@ -136,7 +136,7 @@ sequenceDiagram
 
 This is why nobody ever hears of something that a crash could undo.
 
-- **Nothing else works out a price, a limit or the odds.** It asks the world server.
+- **Only the world server works out a price, a limit or the odds.** Everything else asks it.
 - **Operators follow the same path.** `gb` sends commands too, and never edits the database.
 
 ## The heartbeat

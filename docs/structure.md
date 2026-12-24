@@ -32,7 +32,7 @@ The Python code reaches the protocol through the SDK, and the rest uses it direc
 ### What each one is built with
 
 There are two languages. The servers and the protocol are planned in TypeScript. The rest is Python, 3.12 or
-newer.
+newer. Clients are standalone, so they aren't covered here.
 
 | Code | Built with | Status |
 |---|---|---|
@@ -187,6 +187,7 @@ See [Environments](/environments).
 ### TODO
 
 - Which parts of the SDK are generated from the protocol, and how.
+- The messages in the protocol's client half, and what happens when the two sides have different versions.
 - What's inside the world server and the API, once each is built.
 
 ## Guides
