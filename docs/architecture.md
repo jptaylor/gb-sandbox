@@ -16,8 +16,10 @@ flowchart TB
   agent["<b>Agent</b><br>voice or text, with its tasks"]
   world["<b>World server</b><br>the rules and the live world"]
   admin["<b>Admin</b><br>CLI"]
-  apidb[("API database")]
-  worlddb[("World database")]
+  subgraph postgres["Postgres"]
+    apidb[("API database")]
+    worlddb[("World database")]
+  end
 
   client -- "1. sign in, pick a character" --> api
   api -- "2. start" --> agent
@@ -38,6 +40,19 @@ flowchart TB
 
 The clients aren't parts. They show what the agent passes on, and never connect to the world server.
 
+### Why two databases
+
+Each environment has one Postgres server with two databases in it. They're separate because:
+
+- **Each part can only touch its own data.** Its login doesn't work on the other database, so a bug or a stolen
+  login in one part can't reach the other's.
+- **Sign-ins stay away from the game.** The world server never sees an email address or a password.
+- **The rules stay in one place.** The API has to ask the world server about characters. It can't change the game behind
+  its back.
+- **Each part changes its own tables.** A migration for one can't break the other.
+
+The cost is that nothing can be saved to both at once, so a change that needs both takes two steps.
+
 ## What they connect with
 
 The same parts, and what each connection uses. A dashed line isn't settled yet.
@@ -50,8 +65,10 @@ flowchart TB
   world["<b>World server</b>"]
   admin["<b>Admin</b><br>CLI"]
   ai["OpenAI, Deepgram"]
-  apidb[("API database")]
-  worlddb[("World database")]
+  subgraph postgres["Postgres"]
+    apidb[("API database")]
+    worlddb[("World database")]
+  end
 
   client -- "HTTPS" --> api
   api -- "HTTPS" --> agent
