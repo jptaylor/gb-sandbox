@@ -29,8 +29,36 @@ flowchart LR
   web["clients/web"] --> protocol
 ```
 
-The Python code reaches the protocol through the SDK, and the rest uses it directly. The sections below start
-with what matters most.
+The Python code reaches the protocol through the SDK, and the rest uses it directly.
+
+### What each one is built with
+
+There are two languages. The servers, the protocol and the web client will be TypeScript. The rest is Python, 3.12 or
+newer.
+
+| Code | Language | Built with | Status |
+|---|---|---|---|
+| Protocol | TypeScript | [Zod](https://zod.dev) defines the messages, sent as [MessagePack](https://msgpack.org) | Planned |
+| World server | TypeScript | Postgres | Agreed |
+| | | [Node.js](https://nodejs.org), [ws](https://github.com/websockets/ws) for WebSockets | Planned |
+| Python SDK | Python | [Pydantic](https://docs.pydantic.dev) for the messages, [websockets](https://websockets.readthedocs.io) | Planned |
+| Agents | Python | [Pipecat](https://docs.pipecat.ai) | In use |
+| | | OpenAI for the model, Deepgram for speech, Daily and SmallWebRTC for audio | Agreed |
+| API | TypeScript | [Better Auth](https://www.better-auth.com) for sign-in, Postgres | Agreed |
+| | | Node.js, [Hono](https://hono.dev) for the web server | Planned |
+| Web client | TypeScript | [React](https://react.dev), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com), [Zustand](https://zustand.docs.pmnd.rs) for state, [Three.js](https://threejs.org) for the starfield | Planned |
+| Terminal client | Python | [Textual](https://textual.textualize.io) | Planned |
+| `gb` | Python | [Typer](https://typer.tiangolo.com), [Rich](https://rich.readthedocs.io), Docker Compose | In use |
+| Docs | Markdown | [VitePress](https://vitepress.dev), [Mermaid](https://mermaid.js.org) | In use |
+
+- **In use:** the code here already has it.
+- **Agreed:** decided, but not in the code yet.
+- **Planned:** expected to carry over from earlier work, and confirmed when that part is built.
+
+[uv](https://docs.astral.sh/uv/) manages the Python packages, and [pnpm](https://pnpm.io) the JavaScript ones. Each
+project's `pyproject.toml` or `package.json` lists what it needs, and its lockfile has the exact versions.
+
+The rest of this section takes them in order of importance.
 
 ### The protocol
 
@@ -107,8 +135,8 @@ sequenceDiagram
   Voice-->>Web: Audio, and<br>what changed
 ```
 
-The middle three run together in one process, the voice agent. Only two links leave it: one to the web client, and one
-to the world server. Apart from the audio, everything on those two is a protocol message.
+The middle three run together in one process, the voice agent. Two of its links are shown here: one to the web client,
+and one to the world server. Apart from the audio, everything on those two is a protocol message.
 
 ### The world server
 
@@ -167,7 +195,7 @@ See [Environments](/environments).
 
 ### TODO
 
-- What the protocol is written in, and which parts of the SDK are generated from it.
+- Which parts of the SDK are generated from the protocol, and how.
 - What the terminal client uses the SDK for, since it talks to its agent and not the world server.
 - What happens when a client and its agent have different versions of their half.
 - What's inside the world server, the API and the web client, once each is built.
