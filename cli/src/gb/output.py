@@ -5,9 +5,10 @@ background. Anywhere else, such as in a script or an agent, it's plain lines.
 """
 
 import re
+import signal
 import time
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from typing import Self
 
@@ -202,13 +203,42 @@ class Step:
         return f"{passed:.1f}s" if passed < 10 else f"{passed:.0f}s"
 
 
+@contextmanager
+def _signals_wait() -> Iterator[None]:
+    """Ctrl+C and the like take effect after this, instead of partway through."""
+    stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, stops)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
+
+
+class Display(Live):
+    """Something that stays on screen while it changes. Ctrl+C waits while it appears or goes. Rich
+    can't stop halfway: it would crash, or never show the next one."""
+
+    def start(self, refresh: bool = False) -> None:
+        try:
+            with _signals_wait():
+                super().start(refresh)
+        except BaseException:
+            with suppress(IndexError):  # it failed before there was anything to take away
+                self.stop()
+            raise
+
+    def stop(self) -> None:
+        with _signals_wait():
+            super().stop()
+
+
 class Steps:
     """A list of steps, all shown from the start, that stays on screen when it ends."""
 
     def __init__(self, *names: str):
         self.steps = [Step(name) for name in names]
         self._spinner = Spinner("dots", style="cyan")
-        self._live = Live(get_renderable=self._table, console=out, refresh_per_second=10)
+        self._live = Display(get_renderable=self._table, console=out, refresh_per_second=10)
 
     def __enter__(self) -> Self:
         if out.is_terminal:
