@@ -25,11 +25,11 @@ password in your conversation.
    neon projects create --name gradient-bang-<name> --region-id <region> --no-secrets
    ```
 
-3. Write the owner's address straight to the secrets file. If the file already has a `GB_DB_OWNER_URL=` line, remove
-   it first.
+3. Write the owner's address straight to the secrets file. This keeps any old address as a comment.
 
    ```bash
-   (umask 077 && url=$(neon connection-string --project-id <id>) && printf 'GB_DB_OWNER_URL=%s\n' "$url" >> deploy/.env.<name>)
+   (umask 077 && f=deploy/.env.<name> && touch $f && url=$(neon connection-string --project-id <id>) &&
+     perl -pi -e 's/^(?=GB_DB_OWNER_URL=)/# /' $f && printf '\nGB_DB_OWNER_URL=%s\n' "$url" >> $f)
    ```
 
 4. Run `gb setup --target <name>`. It adds the login passwords, and leaves the address alone.
