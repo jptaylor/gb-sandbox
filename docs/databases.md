@@ -21,10 +21,11 @@ use [Neon](https://neon.com). Parts don't know which: each gets one ordinary Pos
 
 1. Add a module in `cli/src/gb/databases/` for the new place, listed in its `__init__.py`. For another managed
    Postgres, copying `neon.py` and changing its words is enough.
-2. Stop the world server and API, so that nothing changes after the backup, then run
-   `gb db backup --target <name>`.
+2. Stop the world and API containers on their server, so that nothing changes after the backup. `gb` can't do
+   that yet. Then run `gb db backup --target <name>`.
 3. Change `database:` for that environment and put the new owner's address in `GB_DB_OWNER_URL`.
-4. Run `gb db restore <backup> --target <name>`. It creates the databases and logins first, and starts both
-   parts again.
+4. Run `gb db restore <backup> --target <name>`. It creates the databases and logins first.
+5. Run `gb deploy world api --target <name>`. Containers keep the address they were created with, so restarting
+   the old ones would go back to Neon.
 
 No part's code changes.

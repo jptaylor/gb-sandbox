@@ -177,6 +177,10 @@ def test_a_wrong_owner_address_is_never_shown(wrong: str) -> None:
     ("line", "problem"),
     [
         ("", "say which database world and api use, such as docker"),
+        (
+            "  database: [docker]\n",
+            'there is no database called "[\'docker\']". Did you mean "docker"?',
+        ),
         ("  database: dokcer\n", 'there is no database called "dokcer". Did you mean "docker"?'),
     ],
 )
@@ -211,3 +215,9 @@ def test_a_server_cannot_use_the_database_on_this_machine(tmp_path: Path) -> Non
 def test_the_api_finds_the_mail_catcher() -> None:
     assert started_with("local")["api"]["API_SMTP_HOST"] == "mailpit"
     assert started_with("local", "api")["api"]["API_SMTP_HOST"] == "localhost"
+
+
+def test_a_mistyped_host_is_one_problem_per_part(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, SHARED.replace("host: docker", "host: dokcer")).environment("local")
+    assert all('no host called "dokcer"' in problem for problem in error.value.problems)

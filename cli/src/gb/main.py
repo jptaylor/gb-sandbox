@@ -442,7 +442,8 @@ def db_restore(
     """Replace both databases with a backup. Always asks first."""
     spec = _database(target)
     replace = [*spec.create, *(f"{step} {backup}" for step in spec.restore)]
-    steps = ["stop the world and API", *replace, "start them again"]
+    steps = ["stop the world and API", *replace]
+    steps.append("replace both containers, so they use this database's address")
     _operate(target, "db restore", steps, confirm_target, destructive=True, own=True)
 
 

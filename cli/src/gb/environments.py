@@ -234,7 +234,7 @@ class Config:
         if not parts and not problems:
             problems.append("no part has a host, so nothing would run")
         database = raw.get("database")
-        if database is not None and database not in DATABASES:
+        if database is not None and str(database) not in DATABASES:
             problems.append(
                 f'there is no database called "{database}".{closest(database, DATABASES)}'
             )
@@ -322,7 +322,8 @@ class Config:
         for secret in spec.needs:
             if secret not in self.secrets_for(env):
                 problems.append(f"the {spec.name} database needs {secret}, so list {env} for it")
-        away = [p.name for p in parts.values() if p.name in SETTINGS and p.host != "docker"]
+        stored = [p for p in parts.values() if p.name in SETTINGS and p.host in HOSTS]
+        away = [p.name for p in stored if p.host != "docker"]
         if spec.only_here and away:
             problems.append(f"{' and '.join(away)} can't reach the {spec.name} database from there")
 
