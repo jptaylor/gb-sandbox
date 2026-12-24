@@ -12,8 +12,8 @@ Where everything lives, how the code fits together, and what to touch when you c
 
 ## How the code fits together
 
-Parts never import each other. They share one thing, the **protocol**, which defines every message between them. These
-are the main imports, and "Uses" in the table above has them all:
+Parts never import each other. The one thing they all share is the **protocol**, which defines the messages between
+them. These are the main imports, and "Uses" in the table above has them all:
 
 ```mermaid
 flowchart LR
@@ -34,11 +34,11 @@ with what matters most.
 
 ### The protocol
 
-`packages/protocol` is the list of everything the parts can say to each other: each message's name, what it carries and
-what can come back. It's definitions, not a program. It doesn't run anywhere, and it holds no game rules.
+`packages/protocol` is the list of what the parts can say to each other about the game: each message's name, what
+it carries and what can come back. It's definitions, not a program. It doesn't run anywhere, and it holds no game rules.
 
-It matters most because the parts deploy separately and nothing else connects them. If a message isn't in the protocol,
-no part can send it. That's also why a new feature usually starts there.
+It matters most because the parts deploy separately, so the messages are all they have in common. If the protocol has no
+message for something, an agent can't ask the world server for it. That's why a new feature usually starts there.
 
 It has two halves, each with its own version:
 
@@ -46,6 +46,10 @@ It has two halves, each with its own version:
 |---|---|---|
 | World | The world server and everyone who connects to it: agents, the API and `gb` | Commands, queries, and what changed in the world |
 | Client | A client and its agent | What the agent passes on for the client to show. TODO: the messages themselves |
+
+> [!NOTE] TODO: the calls around play
+> Signing in, starting an agent and checking a play token are ordinary HTTPS calls to or from the API. Whether the
+> protocol defines those too isn't decided.
 
 **What the world half says.** Someone asks, and the world server answers:
 
@@ -55,6 +59,8 @@ It has two halves, each with its own version:
 | **Query** | Asks for something, and changes nothing | What does this port pay? |
 | **Refusal** | Turns a command down, with a code saying why | There isn't that much on board |
 
+A command that's allowed gets its **result** back, and a query gets what it asked for.
+
 The world server also speaks without being asked, so that nobody has to keep checking:
 
 | Message | What it's for | For example |
@@ -63,19 +69,19 @@ The world server also speaks without being asked, so that nobody has to keep che
 | **Patch** | One change to a thing in the world, such as a ship | Your ship now carries 20 units |
 | **Event** | Something that happened. It never carries state | A trade was made |
 
-Patches and events look alike but do different jobs. Patches keep everyone's picture of the world right. Events are the
+Patches and events do different jobs. Patches keep everyone's picture of the world right. Events are the
 story, which is what the agent talks about.
 
 **Who hears what.** Patches and events go out on **topics**, such as one for each sector. Each audience gets only the
 parts of a thing it may see, called a **projection**: a ship's owner sees all of it, and a stranger in the same sector
 sees less. The world server decides this, so a client can't show what its player shouldn't know.
 
-**Changing it safely.** Parts don't all update at once, so the world server accepts the current version and the one
-before.
+**Changing it safely.** Parts don't all update at once, so in the world half, the world server accepts the current
+version and the one before.
 
 - **A compatible change** is one that older parts can ignore, such as a new optional field.
 - **Anything else is a breaking change,** such as a renamed field. It needs a new version, and asking first.
-- **The world server deploys first** and rolls back last, so it always understands everyone else.
+- **The world server deploys first** and rolls back last, so it understands parts that haven't updated yet.
 
 ### One request, through the code
 
@@ -109,7 +115,8 @@ to the world server. Apart from the audio, everything on those two is a protocol
 `server/world` is the only code that knows the rules. Everything else asks it, so each price, limit and
 chance is written once, here.
 
-- **It acts on** commands, and on its own heartbeat, which finishes anything that takes time.
+- **It acts on** commands, and on its own heartbeat, which finishes anything that takes time. It also tidies up after a
+  lost connection or an expired task lease.
 - **It sends out** patches and events, but only after the change is saved.
 - **Nothing gets around it.** Even operators send commands, and no other part uses the world database.
 
@@ -121,9 +128,10 @@ steps.
 `packages/sdk` is how Python code plays the game. Without it, the agents, `gb`, the terminal client and the tests would
 each need their own code to connect.
 
+- **It connects** to the world server, sends commands and queries, and hears what changed.
 - **Part of it is generated** from the protocol, so Python can't disagree with the messages. Nobody edits that part.
-- **The rest is written by hand:** connecting, sending commands, and keeping a **mirror**, a local copy of what the
-  world server has told it. Code reads the mirror instead of asking again.
+- **It lets code read the game.** A **mirror** is a local copy of what the world server has said, so code can look there
+  instead of asking again.
 
 It isn't used by the web client, which isn't Python.
 
@@ -137,8 +145,8 @@ An agent turns talk into commands, and patches and events back into talk. The co
 | `agents/text` | Only what text needs |
 | `agents/shared` | What both use unchanged: most [tools](/agents/tools), and all of [tasks](/agents/tasks) |
 
-A **tool** is where the model meets the game. It's one function that the model can call, and it asks the world server
-through the SDK. It never works out a game rule itself.
+A **tool** is where the model meets the game. It's one function that the model can call. Most ask the world server
+through the SDK, and a few, such as the volume, are the agent's own business. None works out a game rule itself.
 
 ### The API
 
@@ -159,7 +167,9 @@ See [Environments](/environments).
 
 ### TODO
 
-- What the protocol is written in, and how the SDK is generated from it.
+- What the protocol is written in, and which parts of the SDK are generated from it.
+- What the terminal client uses the SDK for, since it talks to its agent and not the world server.
+- What happens when a client and its agent have different versions of their half.
 - What's inside the world server, the API and the web client, once each is built.
 
 ## Guides
