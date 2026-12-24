@@ -174,9 +174,11 @@ def test_agents_without_keys_hold_up_nothing_else(docker: Docker) -> None:
     fill_in(docker, without=["DEEPGRAM_API_KEY"])  # which only voice uses
     result = gb("up")
     assert result.exit_code == 0
-    assert "voice won't start until you fill in DEEPGRAM_API_KEY" in result.output
+    assert "voice is left out. To use it, fill in DEEPGRAM_API_KEY" in result.output
     assert "would start world, api, text" in result.output
-    assert gb("env", "check").exit_code == 0
+    check = gb("env", "check")
+    assert check.exit_code == 0
+    assert "voice is left out" in check.output
 
 
 def test_an_agent_you_name_needs_its_keys(docker: Docker) -> None:

@@ -99,7 +99,7 @@ def ready(config: Config, env: Environment, names: Iterable[str], own: bool = Fa
 def leave_out(env: Environment, agents: dict[str, list[str]]) -> None:
     file = env_files.show(env_files.path_for(env.name))
     for name, secrets in agents.items():
-        mark("needs you", f"{name} won't start until you fill in {', '.join(secrets)} in {file}")
+        mark("needs you", f"{name} is left out. To use it, fill in {', '.join(secrets)} in {file}")
 
 
 def database(env: Environment) -> Database:
