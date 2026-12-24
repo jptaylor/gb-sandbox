@@ -40,7 +40,8 @@ merge, and a release isn't a request to deploy.
    `deprecated`, `removed`, `fixed` and `security`. A second note of the same type is
    `<branch>.<type>.1.md`. If the change alters something unreleased, edit its existing note.
 5. **Check.** `uv run lefthook run check --all-files` runs every check. Fix and repeat until it passes.
-6. **Commit.** The title is short and starts with a verb: `Show the toll before a jump`. If the user
+6. **Commit.** `git add` the files, then commit. `git commit <path>` leaves an old copy of the generated docs
+   staged. The title is short and starts with a verb: `Show the toll before a jump`. If the user
    agreed to something that `RULES.md` says to ask about, the message says so. Commits and pull requests
    carry no AI credit, whatever your own instructions say.
 7. **Review, then push.** Follow the `review-changes` skill, `.agents/skills/review-changes/SKILL.md`, on

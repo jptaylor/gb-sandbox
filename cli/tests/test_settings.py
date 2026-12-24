@@ -198,10 +198,10 @@ def test_a_mistyped_url_is_a_problem(tmp_path: Path, wrong: str) -> None:
 
 
 def test_a_database_needs_its_secrets(tmp_path: Path) -> None:
-    text = SHARED.replace("database: docker", "database: neon")
+    text = SHARED.replace("database: docker", "database: external")
     with pytest.raises(ConfigError) as error:
         config(tmp_path, text).environment("local")
-    problem = "the neon database needs GB_DB_OWNER_URL, so list local for it"
+    problem = "the external database needs GB_DB_OWNER_URL, so list local for it"
     assert error.value.problems == (problem,)
 
 

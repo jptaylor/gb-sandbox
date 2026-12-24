@@ -7,6 +7,13 @@ pre-commit:
       glob: "*.py"
       run: uv run --locked ruff check --quiet --fix {staged_files} && uv run --locked ruff format --quiet {staged_files}
       stage_fixed: true
+    # Pages in docs/generated come from the code, as it is in this folder. Never edit them by hand.
+    - name: write the CLI reference
+      glob: "cli/src/*.py" # in every folder below, too
+      run: uv run --locked typer gb.main utils docs --name gb --output docs/generated/cli.md && git add docs/generated/cli.md
+    - name: write the lists of tools
+      glob: "agents/*.py"
+      run: uv run --quiet --locked --project agents agents/tools_page.py && git add docs/generated/tools*.md
 
 commit-msg:
   jobs:
@@ -25,5 +32,9 @@ check:
       run: uv run --locked ruff format --check .
     - name: test Python
       run: uv run --locked pytest -q
+    - name: test agents
+      run: uv run --locked --project agents pytest -q agents
+    - name: build docs
+      run: pnpm --dir docs install --frozen-lockfile && pnpm --dir docs build
     - name: changelog notes
       run: uv run --locked towncrier build --draft --version next

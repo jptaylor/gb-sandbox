@@ -1,4 +1,5 @@
-"""Neon. docs/databases.md says how to set it up, and how to move off it."""
+"""Any Postgres that `gb` doesn't run. All it needs is the owner's address, so it never knows whose
+it is. deploy/vendor has a guide for setting one up."""
 
 from collections.abc import Mapping
 from urllib.parse import urlsplit
@@ -18,10 +19,13 @@ def address(database: str, login: str, password: str, own: Mapping[str, str], in
 
 
 SPEC = Database(
-    name="neon",
+    name="external",
     address=address,
-    check=["connect to Neon as the owner"],
-    create=["create any missing databases and logins in Neon, as the owner"],
+    check=["connect to the database server as the owner"],
+    create=[
+        "create any missing databases and logins, as the owner",
+        "let each login connect only to its own database",
+    ],
     backup=["save both databases to a file with pg_dump, as the owner"],
     restore=["as the owner, load both databases with pg_restore from"],
     needs=(OWNER,),

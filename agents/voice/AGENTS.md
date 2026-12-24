@@ -4,4 +4,4 @@ The Pipecat agent a player talks to. Its UI and world workers, and its tasks, ru
 
 - Nothing here caters for text.
 
-**Stub.** Nothing is built here yet.
+**Stub.** Only a list of placeholder tools, in `src/gb_voice/tools.py`.

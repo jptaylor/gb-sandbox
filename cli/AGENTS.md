@@ -1,9 +1,10 @@
 # `gb`
 
-Sets up, checks, deploys and operates an environment. Only that: tools for changing the code are standard ones,
-set up at the root. `gb <command> --help` explains each command.
+Sets up, checks, deploys and operates an environment, and serves the docs. Only that: tools for changing
+the code are standard ones, set up at the root. `gb <command> --help` explains each command.
 
-**Working today:** `setup`, `env`, `config` and `check`. The rest print what they would do.
+**Working today:** `setup`, `env`, `config`, `check`, `up docs`, and `down` for the docs. The
+rest print what they would do.
 
 ## Environments
 
@@ -26,10 +27,11 @@ Separate from releasing. Put the versions in the file, then use `plan`, `deploy`
 and then `prod`. The world server deploys first and rolls back last.
 
 Each part's `host` picks a module in `src/gb/hosts/`. Pipecat Cloud runs only `voice`, and reaches the world
-server over the internet, so that needs a `wss://` address.
+server over the internet, so that needs a `wss://` address. Its guide is in `deploy/vendor/pipecat-cloud/`.
 
-An environment's `database` picks a module in `src/gb/databases/`. Keep a provider's name out of all other code.
-`docs/databases.md` has the logins and setup.
+An environment's `database` is `docker`, which `gb` runs, or `external`, any Postgres whose owner's address is in
+`GB_DB_OWNER_URL`. `gb` never names or sets up a database provider: follow its guide in `deploy/vendor/`.
+`docs/environments.md` has the logins.
 
 ## Layout
 
@@ -39,5 +41,7 @@ An environment's `database` picks a module in `src/gb/databases/`. Keep a provid
 | A host | A module in `src/gb/hosts/`, listed in its `__init__.py` |
 | A database spec | A module in `src/gb/databases/`, listed in its `__init__.py` |
 | An environment | A section in `deploy/environments.yaml`, its name in the `only` of each secret it needs, then `gb setup --target <name>` |
+
+`src/gb/compose.py` runs `deploy/compose/local.yaml`, which so far holds only the docs.
 
 An installed `gb` acts on the checkout you are standing in: `src/gb/checkout.py`.

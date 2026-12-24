@@ -75,7 +75,7 @@ local:
     url: http://localhost:7861
 
 dev:
-  database: neon
+  database: external # any Postgres, at the address in GB_DB_OWNER_URL
   world:
     host: ssh
     address: ops@dev.example.com
@@ -95,7 +95,7 @@ dev:
 
 prod:
   protected: true # changes need the name typed out
-  database: neon
+  database: external
   world:
     host: ssh
     address: ops@prod.example.com

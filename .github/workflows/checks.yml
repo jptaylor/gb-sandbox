@@ -28,7 +28,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: hashFiles('**/package.json') != ''
         with:
-          version: 10.14.0
+          package_json_file: docs/package.json # says which pnpm to use
       - name: Check everything
         run: uv run --locked lefthook run check --all-files
 

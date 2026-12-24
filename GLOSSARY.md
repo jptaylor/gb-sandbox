@@ -200,12 +200,15 @@ _Avoid_ are older or looser names for the same thing.
 
 - **Part**: something that deploys on its own: `world`, `api`, `voice` or `text`.
 - **World server**: runs the game and decides everything in it. The `world` part.
+- **Heartbeat**: the world server's clock, and the only one the game has. It makes everything in the game that takes time happen when it's due. Not a check that a connection is alive.
+- **Game time**: the time the heartbeat keeps. It stops when the heartbeat does, unlike real time. Tests can speed it up.
 - **API**: handles accounts, choosing a character, play tokens and starting agents. The `api` part. _Avoid_: web, web service.
 - **Client**: an app a player uses. The **web client** or the **terminal client**. _Avoid_: browser player, terminal player.
 - **Environment**: one complete copy of the game: `local`, `dev` or `prod`.
 - **Target**: the environment a command acts on.
 - **Protected**: an environment that asks for its name before a change.
 - **Host**: where a part runs, such as `docker` or `pipecat-cloud`.
+- **Vendor**: an outside service that a coding agent sets up for an environment, by following its guide in `deploy/vendor`.
 - **Changelog note**: one branch's short lines about what it changed.
 - **Release**: a numbered version of the whole game, made from every change since the last one. Putting it somewhere is a deploy.
 - **Plan**: a short file about a piece of work: its goal, decisions and steps.
@@ -242,7 +245,6 @@ _Avoid_ are older or looser names for the same thing.
 - **Mirror**: a client's or agent's copy of what the world server has told it.
 - **Commit**: a batch of changes saved to the database. Nobody hears of a change before it.
 - **World lease**: makes sure only one world server uses a database.
-- **Game time**: hours and days in the game. Tests can speed it up.
 
 ## Testing
 
