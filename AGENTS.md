@@ -14,12 +14,11 @@ Open these only when the task needs them.
 | When | Open |
 |---|---|
 | Before you change a folder | Its own `AGENTS.md` |
-| Before you write or review code | `RULES.md` |
 | You meet or need a project word | Search `GLOSSARY.md` for it. Don't read it all |
-| Before you start a piece of work | The list of files in `plans/`, then the one that covers it |
+| Work covered by a plan | The relevant file in `plans/` |
 | Planning | The `plans` skill |
-| Any Git or GitHub action, however it's worded | The `git` skill |
-| Reviewing | The `review-changes` skill |
+| Branch changes, commits, pushes, pull requests, merges or releases | The `git` skill |
+| A requested review | The `review-changes` skill |
 | Settings, secrets, hosts, databases or deploying | `cli/AGENTS.md` |
 
 Skills are in `.agents/skills/`.
@@ -27,11 +26,11 @@ Skills are in `.agents/skills/`.
 ## How it works
 
 <!-- #region how -->
-1. The player signs in on the **API** and picks or creates a character. The API asks the world server for the
-   characters, and checks that the chosen one belongs to the account.
-2. The API issues a play token and starts a voice or text **agent** with that character.
-3. The agent connects to the **world server**, which begins the **active session**. The client talks only to
-   the agent. The agent sends commands and passes the world's updates on.
+1. The player signs in on the **API**. To list or create characters on the **world server**, the API sends
+   a play token identifying the player and its own service token, which allows only those two operations.
+2. The API checks that the chosen character belongs to the account, then starts a voice or text **agent**.
+3. The agent connects with the player's play token and its own gateway token to act as that character. This
+   begins the **active session**. The client now talks only to the agent, which sends commands and passes on updates.
 4. For a long job, the agent runs a **task** inside its own process.
 5. The active session ends when the player leaves or the connection is lost, and its tasks stop with it. To
    change character, the player starts another.
@@ -74,6 +73,12 @@ A **part** deploys on its own. **Uses** is the full list of what a folder may im
 
 ## Making a change
 
+- Keep changes simple and scoped. Look for an existing helper first. Fix the cause and remove what you replace.
+- Give each value one home. Game rules belong in `server/world`, message limits in `packages/protocol`,
+  and tunable or shared part settings in `deploy/environments.yaml`. Keep other values close to their readers.
+- The client holds its own sign-in. Keep play tokens, service credentials and provider keys on servers.
+  Never log credentials.
+
 <!-- #region change -->
 | To add or change | Touch, in order |
 |---|---|
@@ -87,7 +92,15 @@ A **part** deploys on its own. **Uses** is the full list of what a folder may im
 
 <!-- #endregion change -->
 
-`uv run lefthook run check --all-files` runs every check, as GitHub does.
+Follow the applicable guides, run relevant checks locally, update affected docs, help and guides, and add a
+changelog note for changes players or operators notice. GitHub runs the full suite.
+
+## Ask first
+
+- Before adding a dependency or outside service, explain why and what doing without it would cost.
+- Get approval before deleting or rewriting stored data, breaking the protocol or making an exception to a rule.
+- Before heavy work such as a stress test or repeated suite runs, explain why, how much it will use and for how
+  long. Set resource and time limits and check that everything you started has stopped.
 
 ## Keeping guides useful
 
@@ -96,5 +109,4 @@ Agents pay for every line of these on every task, so keep them terse.
 - **This file** holds only what every task needs. Anything else goes in the folder it's about, a skill or `docs`.
 - **Say each thing once,** where the reader will need it. Leave out what the code, a command's `--help` or a
   file already shows.
-- **Fix what your change made untrue,** in the same change. That includes the tables above.
 - `README.md` is for people and is public, so keep it to the few commands a newcomer needs.

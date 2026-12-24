@@ -27,9 +27,9 @@ In `deploy/environments.yaml`, under `dev`, replace the placeholders:
 | For | Set |
 |---|---|
 | `world` | `address`, to sign in to the server over SSH. `url`, starting with `wss://`. `version` |
-| `api` | `address` and `version` in the same way. `url`, starting with `https://` |
+| `api` | `address` and `version` in the same way. `url`, an HTTPS origin without a trailing slash |
 | `api`, in a `settings` section you add | `API_SMTP_HOST`, `API_SMTP_PORT`, `API_SMTP_USER` and `API_EMAIL_FROM` |
-| `voice` | `url`, with the agent's name in it. Leave the rest until you set up the agent |
+| `voice` | The HTTPS start `url`, with the agent's name in it. Leave the rest until you set up the agent |
 
 ## 3. Fill in the secrets
 
@@ -46,14 +46,16 @@ In `deploy/environments.yaml`, under `dev`, replace the placeholders:
 4. Run `gb env check --target dev`. Until you set up the voice agent, it should warn only that `OPENAI_API_KEY` and
    `DEEPGRAM_API_KEY` aren't filled in. It doesn't connect to anything yet, or notice a placeholder you left in
    step 2.
-5. Run `gb db status --target dev`. This does connect, and should say the databases aren't created yet.
+5. Check the [Docker daemon](/environments#docker-and-other-checkouts), then run `gb db status --target dev`.
+   Before the first migration it should report missing databases. If the Neon guide already ran `gb db migrate`,
+   expect the migrations to show as `applied`.
 
-## 4. Deploy
+## 4. Deploy (preview)
 
-1. Run `gb deploy world api --target dev --dry-run` to see what will happen.
-2. Run `gb deploy world api --target dev`. It creates the databases and their logins, applies the
-   [migrations](/deployment/migrations), then starts the world server and the API.
-3. Run `gb status --target dev`. The world server and the API should be healthy. The voice agent isn't there yet.
+`gb deploy world api --target dev --dry-run` previews the steps. Once deployment works,
+`gb deploy world api --target dev` will create the databases and their logins, apply the
+[migrations](/deployment/migrations), then start the world server and the API.
+Check their health with `gb status --target dev`. The voice agent won't be there yet.
 
 > [!NOTE] TODO
 > Where a server gets each part's image from, and how the first world is created on a server.

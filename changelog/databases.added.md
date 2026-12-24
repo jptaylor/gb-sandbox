@@ -1,1 +1,1 @@
-`gb up` creates the databases on `local`, and `gb db migrate --target` anywhere else, with tables for accounts, characters and maintenance mode. `gb db migrate` also applies new migrations, and `gb db status` shows which ones a database has had
+`gb up` creates the databases on `local`, and `gb db migrate --target` anywhere else, with tables for accounts, characters and maintenance mode. `gb db migrate` sets existing passwords even when `gb db status` shows no migrations waiting

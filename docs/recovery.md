@@ -23,7 +23,7 @@ This copies both databases to a folder in `backups/` in your checkout, named aft
 
 - `gb db restore`
 - `gb db reset`
-- `gb db migrate` on `prod`, when a migration is waiting
+- `gb db migrate` on any protected target when an existing database has pending SQL
 
 > [!NOTE] TODO
 > Backups on a schedule. Until then, they happen only when you run one of these.
@@ -33,7 +33,8 @@ This copies both databases to a folder in `backups/` in your checkout, named aft
 Restoring replaces everything in the databases, so anything that happened after the backup is lost.
 
 1. Stop the world server and the API. It refuses while anything is connected, and keeps them out while it works.
-2. Restore the backup. It asks you to type the environment's name:
+2. Verify the destination and recover the intended secrets file. Restore sets the login passwords from it.
+   Confirm by typing the target name or passing a matching `--confirm` flag.
 
    ```bash
    gb db restore prod-2026-12-24-093000 --target prod
@@ -60,7 +61,8 @@ What to expect:
 - **What you replaced was saved first,** so you can go back to that the same way.
 - **You can restore into another environment,** such as `prod` into `local` to look into a problem. Players' details
   come with it. If Postgres there is an older version, it may refuse the backup, and nothing is replaced.
-- **If the world server or the API can't connect afterwards,** something cut the restore off before it could let them
-  back in, such as a lost connection. `gb db migrate --target prod` does that, or `gb up world api` on `local`.
+- **If a part can't connect afterwards,** check the destination and secrets file first. An interrupted restore
+  can also leave a database closed. `gb db migrate --target prod` or `gb up world api` on `local` reopens it
+  and [sets the login passwords](/deployment/migrations#apply-them).
 - **If what's there is too damaged to save, it stops.** As the owner, rename that database out of the way, such as with
   `ALTER DATABASE world RENAME TO world_damaged`, then restore again.

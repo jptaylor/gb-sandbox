@@ -1,16 +1,16 @@
 # Environments
 
-An environment is one complete copy of the game. There are three.
+An environment is one complete copy of the game. The example file defines three.
 
 | | `local` | `dev` and `prod` |
 |---|---|---|
 | World server and API | Docker, on your machine | Docker, on a server reached over SSH |
 | Voice agent | Docker, on your machine | Pipecat Cloud |
 | Text agent | Docker, on your machine | Doesn't run |
-| Databases | Postgres in Docker | Any Postgres you choose. See [Using Neon](#using-neon) |
+| Databases | Postgres in Docker | External Postgres. See [Databases](#databases) |
 | Email | Caught by Mailpit, never sent | TODO: choose a service |
 
-`prod` is protected: a command that changes it asks you to type its name first.
+`protected: true` requires confirmation for migration and blocks reset. The example sets it on `prod`.
 
 > [!WARNING] Early days
 > `gb` can set up and check an environment today, and create and migrate its databases. It can't start or deploy the
@@ -36,7 +36,7 @@ This creates `deploy/.env.local`, makes the secrets it can, and lists the ones t
 
 ```bash
 gb env check        # is anything missing?
-gb env show voice   # every value voice gets, and where it came from
+gb env show voice   # settings, their sources and secret status
 gb env              # every environment, and where each part runs
 ```
 
@@ -45,16 +45,23 @@ Secrets are never printed. Add `--target dev` to act on another environment.
 ## Change a setting
 
 Edit `deploy/environments.yaml`. A default goes under `defaults`, and an environment lists only what it changes. A name
-that isn't under `defaults` is treated as a typo.
+that isn't under `defaults` is treated as a typo. List all readers of a shared setting together in one group.
+A part can override an environment's value.
+
+Keep credentials out of public URLs. Use `ws://` or `wss://` for the world server and an HTTP(S) origin without
+a path or trailing slash for the API. Hosted voice needs an HTTPS start URL and a `wss://` world address.
+`gb` derives the connection variables, so leave them out of defaults and secrets.
 
 A setting's name starts with who reads it: `GB_` for the world server or several parts, and `API_`, `VOICE_` or `TEXT_`
 for one part.
 
 ## Databases
 
-The world server and the API each have a Postgres database. On `local`, `gb` runs Postgres in Docker. Anywhere else it
-can be any Postgres from version 17 on: `gb` only needs its owner's address, in `GB_DB_OWNER_URL`. There are three
-kinds of login. Of the game's databases, all but the owner can connect only to their own part's.
+The world server and the API each have a Postgres database. With `database: docker`, `gb` runs Postgres itself.
+For `database: external` use Postgres 17 or newer. Set `GB_DB_OWNER_URL` to a direct, unpooled connection to a separate
+database on that server.
+Reserve `world` and `api` for the game and all four login names below for `gb`. Each running or migrating login can
+connect only to its own game database.
 
 | Login | Can | Who has it |
 |---|---|---|
@@ -62,13 +69,28 @@ kinds of login. Of the game's databases, all but the owner can connect only to t
 | Migrating, `world_migrate` or `api_migrate` | Change the structure | `gb`, while it migrates |
 | Owner | Create the databases and logins | `gb` |
 
-`gb up world` or `gb up api` starts Postgres on `local` and creates that part's database. It keeps its data until you
-[reset it](/databases#start-again) or delete the Docker volume. Anywhere else, `gb db migrate --target <name>` creates
-both. [Migrations](/deployment/migrations) covers the tables inside.
+The external owner needs permission to create databases, manage these logins and join the migrating roles.
+Check the template's `public` schema privileges. Migrating roles need to create objects there. Running roles need
+usage only. Older templates may grant everyone [creation rights](https://www.postgresql.org/docs/18/ddl-schemas.html#DDL-SCHEMAS-PRIV).
+Restrict access to Postgres logs. Even when `psql` sends only password verifiers, statement and error logs may
+contain those verifiers.
+
+With the default local setup, `gb up world` or `gb up api` starts Postgres and creates that part's database. Data
+stays until you [reset it](/databases#start-again) or delete the Docker volume. Use `gb db migrate --target <name>`
+to set up both databases. [Migrations](/deployment/migrations) explains how this affects existing passwords and tables.
 
 `gb` and the parts always encrypt the connection to a Postgres elsewhere and check who it's from, even if its address
 asks for less. Its certificate has to come from a public authority. `sslmode=disable` at the end of the address turns
 that off, for a private network.
+
+### Docker and other checkouts
+
+Check `docker context show` and any Docker environment overrides before running `gb`. The selected daemon runs the
+helpers even for external databases and receives credentials. Use only a daemon you trust.
+
+On the same daemon, checkouts share the default Compose project, including the Postgres volume and migration
+image tags. Different target names don't isolate them. For an independent second checkout, set a distinct
+`COMPOSE_PROJECT_NAME` consistently for every command there. The fixed ports still conflict if both copies run.
 
 ### Using Neon
 

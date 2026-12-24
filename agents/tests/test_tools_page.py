@@ -29,6 +29,11 @@ def test_an_agent_lists_its_own_tools_and_links_to_the_rest() -> None:
     assert "| [`dock`](/agents/tools#dock) | Dock the ship. |" in summary([dock])
 
 
+def test_an_agent_cannot_list_the_same_tool_twice() -> None:
+    with pytest.raises(ValueError, match="Voice lists dock twice"):
+        page({"Voice": [dock, dock]})
+
+
 def test_two_tools_cannot_share_a_name() -> None:
     async def other(params: FunctionCallParams) -> None:
         """Something else."""

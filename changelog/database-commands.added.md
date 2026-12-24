@@ -1,1 +1,1 @@
-Look at a database with `gb db sql`, which can only read, and empty one with `gb db reset`, or only the world with `gb db reset world`
+Look at a database with `gb db sql`, which can only read, and reset both databases with `gb db reset` or just the world with `gb db reset world`. Reset checks the destination and prepares migrations before deleting data

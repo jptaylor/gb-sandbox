@@ -28,36 +28,31 @@ gb up docs
 
 This needs no keys. The site is at `http://localhost:5180`, and reloads when you edit a page in `docs/`.
 
-## Add your keys
+## Set up the local databases
 
 ```bash
 gb setup
 gb env check
-```
-
-`gb setup` creates `deploy/.env.local`, which Git ignores. It makes the secrets it can and lists the keys to fill in,
-from [OpenAI](https://platform.openai.com/api-keys) and [Deepgram](https://console.deepgram.com). `gb env check` says
-whether anything is missing.
-
-Only the agents need those keys, so you can't play without them. `gb up` still starts everything else, and tells you
-which agents it left out.
-
-## Play
-
-```bash
 gb up
-gb play
+gb db status
 ```
 
-`gb up` starts the game in Docker, in the background, with these docs beside it. `gb play` opens the terminal client.
-`gb down` stops everything and keeps your data.
+`gb setup` creates `deploy/.env.local`, which Git ignores. It generates passwords and lists missing keys.
+`gb env check` checks your settings and secrets. Only the agents need [OpenAI](https://platform.openai.com/api-keys)
+and [Deepgram](https://console.deepgram.com) keys, so you can leave those blank.
 
-To keep the game in your terminal instead, use `gb up --attach`. It shows the logs, Ctrl+C stops everything, and `d`
-leaves it running. `gb logs` only shows the logs, so Ctrl+C there stops nothing.
+`gb up` starts the docs and Postgres in the background and applies migrations to both databases. Use
+`gb db status` to check the result. `gb down` stops both services and keeps the data.
+
+To follow the logs, use `gb logs docs postgres`. Ctrl+C stops the reader. With `gb up --attach`, Ctrl+C stops
+the services too, even if they were already running. Press `d` to leave them running.
+
+## Previews
+
+`gb play` (terminal on `local`), `gb watch world` (run from source) and `gb deploy --dry-run --target dev`
+only describe what they would do and exit with an error.
 
 ## Change something
-
-To run one part from source and restart it as you edit, name it: `gb watch world`.
 
 Coding agents read `AGENTS.md`, so you can ask yours for a change and it knows how the project works. Before the
 first commit in a new clone, turn on the Git hooks:
@@ -66,8 +61,8 @@ first commit in a new clone, turn on the Git hooks:
 uv run lefthook install
 ```
 
-This runs every check, as GitHub does. It also needs [Node](https://nodejs.org) and
-[pnpm](https://pnpm.io/installation):
+Run the checks relevant to your change. GitHub runs the full suite. The following command runs it locally
+with [Node](https://nodejs.org) and [pnpm](https://pnpm.io/installation) installed.
 
 ```bash
 uv run lefthook run check --all-files

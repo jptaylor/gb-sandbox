@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
-from gb import attached, compose, env_files
-from gb.environments import Config, ConfigError
+from gb import attached, compose, env_files, main
+from gb.environments import FILE, Config, ConfigError
 from gb.main import app
 
 CTRL_C = b"\x03"
@@ -175,7 +175,7 @@ def test_naming_a_part_leaves_the_docs_alone(docker: Docker) -> None:
 def test_a_part_with_a_database_gets_it_ready(docker: Docker) -> None:
     fill_in(docker)
     result = gb("up", "world")
-    assert [call for call in docker.calls if call != "ps"] == ["up", "exec", "build", "run"]
+    assert [call for call in docker.calls if call != "ps"] == ["build", "up", "exec", "run"]
     assert "gb logs postgres" in result.output
 
 
@@ -449,3 +449,107 @@ def test_logs_end_when_nobody_can_press_ctrl_c(docker: Docker) -> None:
     )
     assert b"hello from the docs" in done.stdout
     assert b"\x1b" not in done.stdout  # plain, with no colours or movement
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "",
+        "    GB_DB_API_MIGRATE_PASSWORD: [api]\n",
+        "    GB_DB_API_MIGRATE_PASSWORD: {readers: [gb], only: [dev]}\n",
+        "    GB_DB_API_MIGRATE_TYPO: [gb]\n",
+    ],
+)
+def test_bad_second_database_credentials_stop_before_any_write(
+    docker: Docker, monkeypatch: pytest.MonkeyPatch, replacement: str
+) -> None:
+    key = "GB_DB_API_MIGRATE_PASSWORD"
+    yaml = docker.home / "environments.yaml"
+    yaml.write_text(FILE.read_text().replace(f"    {key}: [gb]\n", replacement))
+    monkeypatch.setattr(main, "Config", lambda: Config(yaml))
+    if "[api]" in replacement:
+        fill_in(docker)
+    else:
+        assert gb("setup").exit_code == 0
+    for name in ("world", "api"):
+        (docker.home / f"{name}.dump").touch()
+    for command in (
+        ("env", "check"),
+        ("up",),
+        ("db", "migrate"),
+        ("db", "reset", "--confirm", "local"),
+        ("db", "restore", str(docker.home), "--confirm", "local"),
+    ):
+        error = gb(*command).exception
+        assert isinstance(error, ConfigError)
+        assert any(key in problem for problem in error.problems)
+    assert docker.calls == []
+    if not replacement:
+        assert gb("db", "reset", "world", "--confirm", "local").exit_code == 0
+        assert docker.calls.count("build") == 1
+        assert "api-migrate" not in (docker.home / "calls").read_text()
+
+
+def test_reset_builds_both_images_before_deleting(
+    docker: Docker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill_in(docker)
+    builds = []
+
+    def build(service: str, said: Callable[[str], None]) -> None:
+        builds.append(service)
+        if service == "api-migrate":
+            raise ConfigError("failed build", hint="")
+
+    monkeypatch.setattr(compose, "build", build)
+    error = gb("db", "reset", "--confirm", "local").exception
+    assert isinstance(error, ConfigError) and error.title == "failed build"
+    assert builds == ["world-migrate", "api-migrate"]
+    assert docker.calls == []
+
+
+def test_migration_refuses_a_different_confirmation_even_on_local(docker: Docker) -> None:
+    fill_in(docker)
+    error = gb("db", "migrate", "--confirm", "elsewhere").exception
+    assert isinstance(error, ConfigError) and "the target is local" in error.title
+    assert docker.calls == []
+
+
+def test_protection_refuses_reset_before_reading_secrets(
+    docker: Docker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    yaml = docker.home / "environments.yaml"
+    yaml.write_text(FILE.read_text().replace("prod", "archive"))
+    monkeypatch.setattr(main, "Config", lambda: Config(yaml))
+    error = gb("db", "reset", "--target", "archive", "--confirm", "archive").exception
+    assert isinstance(error, ConfigError) and "archive is protected" in error.title
+    assert docker.calls == []
+
+
+@pytest.mark.parametrize("command", ["up", "env check"])
+def test_agent_choice_and_validation_share_one_read(
+    docker: Docker, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    fill_in(docker)
+    read = env_files.read
+
+    def once(*args) -> dict[str, str]:
+        values = read(*args)
+        (docker.home / ".env.local").unlink()
+        return values
+
+    monkeypatch.setattr(env_files, "read", once)
+    assert gb(*command.split()).exit_code == 0
+
+
+def test_log_failure_reports_only_recent_diagnostics(docker: Docker) -> None:
+    fill_in(docker)
+    assert gb("up", "world").exit_code == 0
+    messages = [f"reason {i}" for i in range(compose.KEPT + 1)]
+    docker.fails("logs", "\n".join([*messages, "postgres-1 | database message"]))
+    result = gb("logs", "postgres")
+    assert result.exit_code == 1
+    assert isinstance(result.exception, ConfigError)
+    assert list(result.exception.log) == messages[1:]
+    assert "database message" in result.output
+    assert docker.state == "running"

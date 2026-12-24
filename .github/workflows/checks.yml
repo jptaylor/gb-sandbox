@@ -1,5 +1,5 @@
-# Runs the same checks as an agent does before pushing. On main it then publishes a new version if
-# CHANGELOG.md has one. .github/ruleset.json makes the "checks" job required.
+# Run all checks. On main, publish a version only from the merge that introduced it.
+# .github/ruleset.json makes the "checks" job required.
 name: Checks
 on:
   pull_request:
@@ -35,7 +35,7 @@ jobs:
   publish:
     needs: checks
     if: github.ref == 'refs/heads/main'
-    concurrency: publish # one at a time, so two merges can't both tag a version
+    concurrency: publish
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -44,10 +44,32 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Tag the newest version if it has no tag yet
+        with:
+          fetch-depth: 2 # compare with the first parent on main
+      - name: Publish a new version
+        shell: bash
         run: |
-          version=$(sed -nE 's/^## \[([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' CHANGELOG.md | head -n 1)
-          if [ -z "$version" ]; then echo "No version to publish yet"; exit 0; fi
-          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then echo "v$version is already published"; exit 0; fi
+          newest() {
+            git show "$1:CHANGELOG.md" | sed -nE 's/^## \[([0-9]+\.[0-9]+\.[0-9]+)\].*/\1/p' | awk 'NR == 1'
+          }
+          version=$(newest HEAD)
+          previous=$(newest HEAD^1)
+          if [ -z "$version" ] || [ "$version" = "$previous" ]; then
+            echo "No new version to publish"
+            exit 0
+          fi
+
+          # For an annotated tag, its peeled commit (^{}) sorts after the tag itself.
+          ref="refs/tags/v$version"
+          target=$(git ls-remote --tags --sort=refname origin "$ref" "$ref^{}" | awk 'END {print $1}')
+          if [ -n "$target" ]; then
+            if [ "$target" != "$GITHUB_SHA" ]; then
+              echo "v$version points to $target, expected $GITHUB_SHA" >&2
+              exit 1
+            fi
+            echo "v$version is already published"
+            exit 0
+          fi
+
           awk '/^## \[/ { n++; next } n == 1' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           gh release create "v$version" --target "$GITHUB_SHA" --title "$version" --notes-file "$RUNNER_TEMP/notes.md"

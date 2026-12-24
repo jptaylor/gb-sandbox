@@ -91,16 +91,24 @@ def create_database(
     part: str, secrets: Mapping[str, str], owner: Owner = None, database: str = ""
 ) -> None:
     """Create a part's database and its two logins, or give existing ones today's passwords."""
-    given = {
-        "part": part,
-        "database": database or part,
-        "password": secrets[password(part)],
-        "migrate_password": secrets[migrate_password(part)],
-    }
-    # Sent as input, because other programs on this machine can read a command's arguments.
-    script = "".join(f"\\set {name} {_quoted(value)}\n" for name, value in given.items())
+    # With no TTY, psql reads both answers to each \password prompt from the same pipe.
+    script = DATABASE.read_text().format(
+        password=secrets[password(part)], migrate_password=secrets[migrate_password(part)]
+    )
+    local = "on" if owner is None else "off"
     try:
-        _psql(owner, "--quiet", send=script + DATABASE.read_text())
+        _psql(
+            owner,
+            "--quiet",
+            "--no-password",
+            "-v",
+            f"part={part}",
+            "-v",
+            f"database={database or part}",
+            "-v",
+            f"local={local}",
+            send=script,
+        )
     except ConfigError as error:
         if error.log:
             error.title = f"The {part} database couldn't be created."
@@ -225,20 +233,25 @@ def query(part: str, address: str, text: str) -> Answer:
         raise
 
 
-def migrate(part: str, address: str, said: Callable[[str], None]) -> str:
-    """Apply a part's new migrations, from this checkout, and say which."""
-    return _migrations(part, address, said)
+def migrate(part: str, address: str) -> str:
+    """Apply migrations from the image built during setup."""
+    return _migrations(part, address)
 
 
-def list_migrations(part: str, address: str) -> list[str]:
+@dataclass(frozen=True)
+class MigrationStatus:
+    applied: list[str]
+    pending: list[str]
+
+
+def list_migrations(part: str, address: str) -> MigrationStatus:
     """Each one, with whether it's applied or waiting."""
-    listed = _migrations(part, address, lambda line: None, "node", "main.ts", "status")
-    return [line.strip() for line in listed.splitlines()]
+    listed = _migrations(part, address, "node", "main.ts", "status")
+    return MigrationStatus(**json.loads(listed))
 
 
-def _migrations(part: str, address: str, said: Callable[[str], None], *command: str) -> str:
+def _migrations(part: str, address: str, *command: str) -> str:
     service = f"{part}-migrate"
-    build(service, said)
     try:
         return _once(service, *command, env={"GB_MIGRATE_URL": address})
     except ConfigError as error:
@@ -292,11 +305,6 @@ def _postgres(
             error.title = "Postgres refused, or couldn't be reached."
             error.hint = "Fix what it says is wrong, then run this again."
         raise
-
-
-def _quoted(value: str) -> str:
-    """A value for psql's `\\set`."""
-    return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
 
 
 def last_lines(service: str) -> list[str]:
@@ -389,7 +397,7 @@ def _run(*args: str, said: Callable[[str], None] = lambda line: None) -> None:
     finally:
         close(process)
     if code:
-        raise _explain(list(kept))
+        raise explain(list(kept))
 
 
 def _read(
@@ -409,11 +417,11 @@ def _read(
     finally:
         close(process)
     if process.returncode:
-        raise _explain(errors.decode(errors="replace").strip().splitlines()[-KEPT:])
+        raise explain(errors.decode(errors="replace").strip().splitlines()[-KEPT:])
     return (output or b"").decode(errors="replace").strip()
 
 
-def _explain(lines: list[str]) -> ConfigError:
+def explain(lines: list[str]) -> ConfigError:
     """Turn what Docker said into what to do about it."""
     text = "\n".join(lines)
     if re.search(r"(cannot|failed to) connect to the docker (daemon|api)", text, re.I):

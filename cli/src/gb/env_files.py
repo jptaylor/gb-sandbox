@@ -2,16 +2,23 @@
 manager later means replacing this module and nothing more."""
 
 import os
-import re
 import secrets
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from gb.databases import DATABASES, SETTINGS, password
-from gb.environments import AGENTS, OWN, ROOT, ConfigError, Environment, Part, Secret, closest
-
-LINE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)")
+from gb.databases import DATABASES, SETTINGS, migrate_password, password
+from gb.environments import (
+    AGENTS,
+    OWN,
+    ROOT,
+    VARIABLE,
+    ConfigError,
+    Environment,
+    Part,
+    Secret,
+    closest,
+)
 
 
 def path_for(env: str) -> Path:
@@ -40,12 +47,12 @@ def read(env: str, known: Mapping[str, Secret]) -> dict[str, str]:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        match = LINE.fullmatch(line)
-        if not match:
+        name, separator, value = line.partition("=")
+        if not separator or not VARIABLE.fullmatch(name):
             # Never echo the line. It may hold a secret.
             problems.append(f"line {number} should look like NAME=value")
             continue
-        name, value = match[1], match[2].strip()
+        value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
         if name in values:
@@ -64,37 +71,44 @@ def read(env: str, known: Mapping[str, Secret]) -> dict[str, str]:
 
 
 def load(
-    env: str, parts: Iterable[Part], known: Mapping[str, Secret], own: bool = False
+    env: Environment,
+    parts: Iterable[Part],
+    values: Mapping[str, str],
+    databases: Iterable[str] | None = None,
+    *,
+    migrating: bool = True,
 ) -> dict[str, str]:
-    """Every secret these parts need, or an error that names each missing one. `own` adds the ones
-    `gb` uses itself, to reach the databases."""
-    values = read(env, known)
+    """Select secrets from one read. Database reads need only the running login and owner."""
     needed: dict[str, list[str]] = {}
     for part in parts:
         for name in part.secrets:
             needed.setdefault(name, []).append(part.name)
-    if own:
-        for secret in known.values():
-            if OWN in secret.readers:
-                needed.setdefault(secret.name, []).append(OWN)
+    if databases is not None and env.database:
+        # An owner-only backup needs no part passwords.
+        for secret in DATABASES[env.database].needs:
+            needed[secret] = [OWN]
+        for db in databases:
+            needed[password(db)] = [OWN]
+            if migrating:
+                needed[migrate_password(db)] = [OWN]
     missing = [
         f"{name} is empty (needed by {', '.join(users)})"
         for name, users in needed.items()
         if not values.get(name)
     ]
     if missing:
+        file = show(path_for(env.name))
         raise ConfigError(
-            f"{show(path_for(env))} is missing secrets.",
+            f"{file} is missing secrets.",
             missing,
-            hint=f"Fill them in, then check with: gb env check --target {env}",
+            hint=f"Declare each secret in deploy/environments.yaml and set it in {file}.",
         )
     return {name: values[name] for name in needed}
 
 
-def agents_without_keys(env: Environment, known: Mapping[str, Secret]) -> dict[str, list[str]]:
+def agents_without_keys(env: Environment, values: Mapping[str, str]) -> dict[str, list[str]]:
     """The agents that can't start yet, and the secrets each still needs. Nothing else needs them,
     so they never hold up the rest."""
-    values = read(env.name, known)
     lacking = {
         name: [secret for secret in part.secrets if not values.get(secret)]
         for name, part in env.parts.items()

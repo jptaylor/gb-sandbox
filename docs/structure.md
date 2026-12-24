@@ -212,13 +212,12 @@ file. See [Environments](/environments).
 
 ## Guides
 
-Each folder with code has an `AGENTS.md`: a short guide for coding agents, and a good first read for people. One that
-says **Stub** has no real code yet.
+Folders with extra instructions have a short `AGENTS.md` for coding agents. **Stub** means the implementation
+is still to come.
 
 | File | What it holds |
 |---|---|
 | `AGENTS.md` | What every task needs, and where to find the rest |
-| `RULES.md` | How code is written and reviewed here |
 | `GLOSSARY.md` | What the project's words mean |
 
 ## Making a change
@@ -227,10 +226,8 @@ says **Stub** has no real code yet.
 
 ## How a change lands
 
-1. **Work on a branch.** `main` only changes through a pull request.
-2. **Say what players or operators would notice** in a one-line note in `changelog/`.
-3. **Run every check:** `uv run lefthook run check --all-files`.
-4. **Get it reviewed** by an agent that didn't write it.
-5. **Open a pull request.** GitHub runs the same checks, and merging needs them to pass.
+Work on a branch, update affected docs and help, and run relevant checks. Add a one-line note in `changelog/`
+for anything players or operators would notice.
 
-Your coding agent does all of this when you ask it to push or open a pull request. See [Skills](/skills).
+When you ask your coding agent to push, it opens a pull request. GitHub runs the full suite, which must pass
+before you can merge into `main`. You can ask separately for an independent [review](/skills).

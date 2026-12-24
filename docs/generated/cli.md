@@ -17,12 +17,12 @@ $ gb [OPTIONS] COMMAND [ARGS]...
 * `setup`: Create an environment&#x27;s secrets file.
 * `up`: Build and start the game and its docs, in...
 * `down`: Stop the game and its docs.
-* `watch`: Run one part from source and restart it...
-* `play`: Start a client on this machine, connected...
+* `watch`: Preview running one part from source and...
+* `play`: Preview starting a client.
 * `status`: Show what is running, its version and its...
 * `logs`: Follow the logs, wherever the parts run.
 * `tui`: Watch an environment live.
-* `deploy`: Deploy one or more parts at the versions...
+* `deploy`: Preview deploying one or more parts at the...
 * `rollback`: Put back the version of one part that ran...
 * `call`: Send any single admin command or query.
 * `env`: List the environments, or look at one.
@@ -82,7 +82,7 @@ $ gb down [OPTIONS]
 
 ## `gb watch`
 
-Run one part from source and restart it when code changes.
+Preview running one part from source and restarting it when code changes.
 
 **Usage**:
 
@@ -100,7 +100,7 @@ $ gb watch [OPTIONS] {part}
 
 ## `gb play`
 
-Start a client on this machine, connected to any environment.
+Preview starting a client. Terminal play is local only. Web play can use any target.
 
 **Usage**:
 
@@ -170,7 +170,7 @@ $ gb tui [OPTIONS]
 
 ## `gb deploy`
 
-Deploy one or more parts at the versions in environments.yaml.
+Preview deploying one or more parts at the versions in environments.yaml.
 
 **Usage**:
 
@@ -304,10 +304,10 @@ $ gb db [OPTIONS] COMMAND [ARGS]...
 
 * `status`: Show which migrations each database has...
 * `sql`: Run one query that can only read, and show...
-* `migrate`: Create any missing databases and logins,...
+* `migrate`: Create missing databases and logins, set...
 * `backup`: Save a copy of both databases in backups/...
-* `restore`: Replace the databases with a backup.
-* `reset`: Delete all data and start again, or only...
+* `restore`: Save a backup and replace the selected...
+* `reset`: Save a backup and reset both databases or...
 
 ### `gb db status`
 
@@ -329,7 +329,7 @@ $ gb db status [OPTIONS]
 
 Run one query that can only read, and show what it finds. Works today.
 
-A plain query hides passwords and sign-in tokens, but not other personal details.
+Only direct password and sign-in token columns are masked. Errors can show secrets.
 
 **Usage**:
 
@@ -349,9 +349,8 @@ $ gb db sql [OPTIONS] {query}
 
 ### `gb db migrate`
 
-Create any missing databases and logins, and apply new migrations. On a protected environment
-it saves a backup first. `gb up` does this too, and so will deploying the world or API. Works
-today.
+Create missing databases and logins, set existing passwords from the secrets file and
+apply new migrations. Protected targets save a backup before applying pending SQL.
 
 **Usage**:
 
@@ -383,8 +382,8 @@ $ gb db backup [OPTIONS]
 
 ### `gb db restore`
 
-Replace the databases with a backup. Always asks first, saves a backup of what&#x27;s there, and
-changes nothing if it fails. The world comes back in maintenance mode. Works today.
+Save a backup and replace the selected databases after confirmation. Restore sets login
+passwords from the secrets file. The world comes back in maintenance mode. Works today.
 
 **Usage**:
 
@@ -404,8 +403,8 @@ $ gb db restore [OPTIONS] {backup}
 
 ### `gb db reset`
 
-Delete all data and start again, or only the world&#x27;s. Always asks first, saves a backup, and
-never runs on a protected environment. Works today.
+Save a backup and reset both databases or just the world. Refuses protected targets.
+Otherwise confirm at the prompt or with --confirm. Works today.
 
 **Usage**:
 

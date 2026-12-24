@@ -9,6 +9,7 @@ import sys
 import termios
 import time
 import tty
+from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext, suppress
 from types import FrameType
@@ -133,6 +134,7 @@ def _show(
     logs = process.stdout.fileno()
     width = max(map(len, services))
     pending = b""
+    diagnostics: deque[str] = deque(maxlen=compose.KEPT)
     try:
         with _keyboard(keys is not None) as keyboard, selectors.DefaultSelector() as ready:
             ready.register(logs, selectors.EVENT_READ)
@@ -151,20 +153,27 @@ def _show(
                             continue
                         *lines, pending = (pending + data).split(b"\n")
                         for line in lines if data else [*lines, pending]:
-                            _print(line.decode(errors="replace"), services, width)
+                            text = line.decode(errors="replace")
+                            if text.strip() and not _print(text, services, width):
+                                diagnostics.append(text.strip())
                         if not data:
+                            # Attached sessions diagnose a lost reader from container state
+                            # when Compose gave no reason (for example after a signal).
+                            if process.wait() and (keys is None or diagnostics):
+                                raise compose.explain(list(diagnostics))
                             return False
     finally:
         compose.close(process)
 
 
-def _print(line: str, services: Sequence[str], width: int) -> None:
+def _print(line: str, services: Sequence[str], width: int) -> bool:
     name, found, text = line.rstrip("\r").partition(" | ")
     service = re.sub(r"-\d+$", "", name.strip())
     if not found or service not in services:
-        return  # Compose's own remarks, such as that a container ended
+        return False  # Compose's own remarks, such as that a container ended
     colour = COLOURS[services.index(service) % len(COLOURS)]
     out.print(Text.assemble((f"{service:<{width}} │ ", colour), Text.from_ansi(text)))
+    return True
 
 
 def _stop(services: Sequence[str], at_once: bool) -> None:
