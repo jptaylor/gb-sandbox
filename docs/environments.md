@@ -55,6 +55,7 @@ for one part.
 
 The world server and the API each have a Postgres database. On `local`, `gb` runs Postgres in Docker. Anywhere else it
 can be any Postgres: `gb` only needs its owner's address, in `GB_DB_OWNER_URL`. There are three kinds of login.
+All but the owner can connect only to their own part's database.
 
 | Login | Can | Who has it |
 |---|---|---|

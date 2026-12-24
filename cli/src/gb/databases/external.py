@@ -22,7 +22,10 @@ SPEC = Database(
     name="external",
     address=address,
     check=["connect to the database server as the owner"],
-    create=["create any missing databases and logins, as the owner"],
+    create=[
+        "create any missing databases and logins, as the owner",
+        "let each login connect only to its own database",
+    ],
     backup=["save both databases to a file with pg_dump, as the owner"],
     restore=["as the owner, load both databases with pg_restore from"],
     needs=(OWNER,),

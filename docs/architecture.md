@@ -46,12 +46,13 @@ Each environment has one Postgres server with two databases in it. They're separ
 
 - **Each part can only touch its own data.** Its login doesn't work on the other database, so a bug or a stolen
   login in one part can't reach the other's.
-- **Sign-ins stay away from the game.** The world server never sees an email address or a password.
+- **Sign-ins stay away from the game.** Email addresses and passwords are kept only in the API's database.
 - **The rules stay in one place.** The API has to ask the world server about characters. It can't change the game behind
   its back.
-- **Each part changes its own tables.** A migration for one can't break the other.
+- **Each part changes its own tables.** A migration for one never touches the other's.
 
-The cost is that nothing can be saved to both at once, so a change that needs both takes two steps.
+There are two costs. Nothing can be saved to both at once, so a change that needs both takes two steps. And because they
+share a server, both parts lose their database if it goes down.
 
 ## What they connect with
 
