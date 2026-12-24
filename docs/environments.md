@@ -67,7 +67,8 @@ delete the Docker volume. Anywhere else, `gb db migrate --target <name>` creates
 [Migrations](/deployment/migrations) covers the tables inside.
 
 `gb` and the parts always encrypt the connection to a Postgres elsewhere and check who it's from, even if its address
-asks for less. `sslmode=disable` at the end of the address turns that off, for a private network.
+asks for less. Its certificate has to come from a public authority. `sslmode=disable` at the end of the address turns
+that off, for a private network.
 
 ### Using Neon
 
@@ -82,7 +83,7 @@ It follows the guide in `deploy/vendor/neon`: it creates the project, puts the a
 the result. It asks before creating anything.
 
 > [!NOTE] TODO
-> The guide is a first draft that nobody has run yet.
+> Setting up the databases with it has been tried on Neon. Creating the project hasn't.
 
 ## The whole file
 

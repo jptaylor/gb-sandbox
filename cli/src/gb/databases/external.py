@@ -12,7 +12,8 @@ OWNER = "GB_DB_OWNER_URL"
 def address(database: str, login: str, password: str, own: Mapping[str, str], inside: bool) -> str:
     """The owner's address, with another login and database."""
     owner = _parse(own)
-    place = f"{owner.hostname}:{owner.port or 5432}"
+    host = f"[{owner.hostname}]" if ":" in (owner.hostname or "") else owner.hostname
+    place = f"{host}:{owner.port or 5432}"
     netloc = f"{login}:{quote(password, safe='')}@{place}"
     query = f"sslmode={_sslmode(owner)}"
     return owner._replace(netloc=netloc, path=f"/{database}", query=query).geturl()

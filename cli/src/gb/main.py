@@ -540,7 +540,15 @@ def db_status(target: Target = "local") -> None:
             continue
         login = secrets[password(name)]  # the running one, because this only reads
         address = spec.address(name, name, login, secrets, True)
-        for line in compose.list_migrations(name, address):
+        try:
+            listed = compose.list_migrations(name, address)
+        except ConfigError as error:
+            if any("password authentication failed" in line for line in error.log):
+                file = env_files.show(env_files.path_for(target))
+                error.title = f"The {name} database has other passwords than {file}."
+                error.hint = f"Give it the ones in that file with: gb db migrate --target {target}"
+            raise
+        for line in listed:
             mark("done" if line.startswith("applied") else "waiting", line)
 
 

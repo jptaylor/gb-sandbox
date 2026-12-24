@@ -180,6 +180,12 @@ def test_an_outside_server_has_to_prove_who_it_is(given: str, checked: bool) -> 
     assert (owner["PGPASSWORD"], owner["PGDATABASE"]) == ("a/b", "main")
 
 
+def test_an_address_can_be_a_number() -> None:
+    secrets = {"GB_DB_OWNER_URL": "postgresql://owner:x@[::1]:5433/main"}
+    address = urlsplit(DATABASES["external"].address("world", "world", "x", secrets, True))
+    assert (address.hostname, address.port) == ("::1", 5433)
+
+
 def test_a_failure_keeps_passwords_out_of_the_log(postgres: str) -> None:
     script = "\\set part world\n\\set password hidden\n\\set migrate_password hidden\n"
     broken = script + compose.DATABASE.read_text().replace(
@@ -190,6 +196,21 @@ def test_a_failure_keeps_passwords_out_of_the_log(postgres: str) -> None:
     logs = docker("logs", postgres)
     assert 'role "nobody" does not exist' in logs.stdout + logs.stderr
     assert "hidden" not in logs.stdout + logs.stderr
+
+
+def test_other_passwords_are_put_right_where_they_are_wrong(
+    running: list[tuple[str, str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: object) -> list[str]:
+        raise ConfigError("stopped", hint="", log=["password authentication failed for user"])
+
+    monkeypatch.setitem(SECRETS, "GB_DB_OWNER_URL", "postgresql://owner:x@db.example.com/main")
+    monkeypatch.setattr(compose, "has_database", lambda part, owner: True)
+    monkeypatch.setattr(compose, "list_migrations", refuse)
+    error = CliRunner().invoke(app, ["db", "status", "--target", "prod"]).exception
+    assert isinstance(error, ConfigError)
+    assert "deploy/.env.prod" in error.title
+    assert "gb db migrate --target prod" in error.hint
 
 
 def test_an_interrupted_migration_is_ended(monkeypatch: pytest.MonkeyPatch) -> None:

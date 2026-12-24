@@ -120,9 +120,6 @@ def _migrations(part: str, address: str, said: Callable[[str], None], *command: 
         if error.log:
             error.title = f"The {part} database's migrations stopped."
             error.hint = "See docs/deployment/migrations.md, under When one is refused or fails."
-            if any("password authentication failed" in line for line in error.log):
-                error.title = f"The {part} database has other passwords than deploy/.env.<name>."
-                error.hint = "Give it the ones in that file with: gb db migrate"
         raise
 
 

@@ -2,7 +2,7 @@
 
 Postgres for an environment's `world` and `api` databases. Read `../AGENTS.md` first.
 
-**Stub.** These steps are the plan. Nobody has run them yet, so correct them as you go.
+Steps 4, 6 and 7 have been run on a real Neon branch. Nobody has run the rest yet, so correct them as you go.
 
 ## What `gb` expects
 
@@ -39,6 +39,6 @@ password in your conversation.
 
 ## TODO
 
-- Correct these steps once the first environment is set up.
+- Correct the other steps once a project is made with them.
 - Branches, which are instant copies: try each migration on a branch of `prod` before `prod` itself, over the direct
   address. Also backups and restores.
