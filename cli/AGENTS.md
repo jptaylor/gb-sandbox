@@ -3,8 +3,8 @@
 Sets up, checks, deploys and operates an environment, and serves the docs. Only that: tools for changing
 the code are standard ones, set up at the root. `gb <command> --help` explains each command.
 
-**Working today:** `setup` and `env`, and `up`, `logs` and `down` for the docs. The rest print what they would do, then
-fail.
+**Working today:** `setup` and `env`, and on `local`, `up`, `logs` and `down` for the docs and the databases, `db status`
+and `db migrate`. The rest print what they would do, then fail.
 
 ## Environments
 
@@ -42,8 +42,9 @@ An environment's `database` is `docker`, which `gb` runs, or `external`, any Pos
 | A database spec | A module in `src/gb/databases/`, listed in its `__init__.py` |
 | An environment | A section in `deploy/environments.yaml`, its name in the `only` of each secret it needs, then `gb setup --target <name>` |
 
-`src/gb/compose.py` runs `deploy/compose/local.yaml`, which so far holds only the docs. `src/gb/attached.py` keeps it in
-a terminal.
+`src/gb/compose.py` runs `deploy/compose/local.yaml`: Postgres, the docs, and a container that applies a part's
+migrations. `src/gb/attached.py` keeps it in a terminal. `deploy/postgres` holds the SQL that creates the databases and
+logins, and the code that applies migrations. `pnpm check` there tests every migration, and needs Docker.
 
 Everything printed goes through `src/gb/output.py`, so every command looks the same. Raise a `ConfigError` for anything
 that goes wrong, and always say what to do about it. Check for a terminal before asking anything.

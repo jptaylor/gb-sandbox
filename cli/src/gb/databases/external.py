@@ -2,7 +2,7 @@
 it is. deploy/vendor has a guide for setting one up."""
 
 from collections.abc import Mapping
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from gb.databases.base import Database
 
@@ -15,7 +15,8 @@ def address(database: str, login: str, password: str, own: Mapping[str, str], in
     if owner.scheme not in ("postgres", "postgresql") or not owner.hostname:
         raise ValueError
     place = f"{owner.hostname}:{owner.port or 5432}"
-    return owner._replace(netloc=f"{login}:{password}@{place}", path=f"/{database}").geturl()
+    netloc = f"{login}:{quote(password, safe='')}@{place}"
+    return owner._replace(netloc=netloc, path=f"/{database}").geturl()
 
 
 SPEC = Database(

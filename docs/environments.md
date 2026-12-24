@@ -13,8 +13,8 @@ An environment is one complete copy of the game. There are three.
 `prod` is protected: a command that changes it asks you to type its name first.
 
 > [!WARNING] Early days
-> `gb` can set up and check an environment today. It can't start or deploy the game yet, and the addresses for `dev`
-> and `prod` are placeholders.
+> `gb` can set up and check an environment today, and run the databases on `local`. It can't start or deploy the game
+> yet, and the addresses for `dev` and `prod` are placeholders.
 
 ## Where values live
 
@@ -61,6 +61,9 @@ All but the owner can connect only to their own part's database.
 | Running, `world` or `api` | Read and write data | The part, inside its address |
 | Migrating, `world_migrate` or `api_migrate` | Change the structure | `gb`, while it migrates |
 | Owner | Create the databases and logins | `gb` |
+
+`gb up world` or `gb up api` starts Postgres on `local` and creates that part's database. It keeps its data until you
+delete the Docker volume. [Migrations](/deployment/migrations) covers the tables inside.
 
 ### Using Neon
 

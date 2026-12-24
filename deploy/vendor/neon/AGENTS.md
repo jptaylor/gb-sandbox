@@ -38,4 +38,5 @@ password in your conversation.
 ## TODO
 
 - Correct these steps once the first environment is set up.
-- Branches for trying out migrations, backups and restores.
+- Branches, which are instant copies: try each migration on a branch of `prod` before `prod` itself, over the direct
+  address. Also backups and restores.

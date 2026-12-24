@@ -50,8 +50,8 @@ In `deploy/environments.yaml`, under `dev`, replace the placeholders:
 ## 4. Deploy
 
 1. Run `gb deploy world api --target dev --dry-run` to see what will happen.
-2. Run `gb deploy world api --target dev`. It creates the databases and their logins, sets up the
-   tables, then starts the world server and the API.
+2. Run `gb deploy world api --target dev`. It creates the databases and their logins, applies the
+   [migrations](/deployment/migrations), then starts the world server and the API.
 3. Run `gb status --target dev`. The world server and the API should be healthy. The voice agent isn't there yet.
 
 > [!NOTE] TODO

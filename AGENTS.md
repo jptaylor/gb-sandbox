@@ -4,8 +4,8 @@ A multiplayer space trading game you play by talking to an AI agent. The player 
 agent turns it into commands, and one server decides what happens.
 
 > **Early days.** Parts are built one at a time. A folder whose `AGENTS.md` says **Stub** has no real code yet. In
-> `gb`, choosing and checking an environment work, and so do the docs. Running, deploying and operating the
-> game don't yet.
+> `gb`, choosing and checking an environment work, and so do the docs and the databases on `local`. Running, deploying
+> and operating the game don't yet.
 
 ## What to open, and when
 
@@ -79,6 +79,7 @@ A **part** deploys on its own. **Uses** is the full list of what a folder may im
 |---|---|
 | A message between parts | `packages/protocol`, what `packages/sdk` generates from it, `server/world`, whoever uses it, `docs` |
 | An agent tool | `agents/shared/AGENTS.md` says where it goes. A commit rewrites the docs' list of tools |
+| A database's tables | `docs/deployment/migrations.md` |
 | A setting | `defaults` in `deploy/environments.yaml`, then the part that reads it |
 | A secret | `secrets` in `deploy/environments.yaml`, then `gb setup` for each environment |
 | A check, a Git hook or a tool's settings | `.config/lefthook.yml`, or `pyproject.toml` at the root |
