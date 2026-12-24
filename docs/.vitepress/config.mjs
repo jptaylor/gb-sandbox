@@ -30,7 +30,11 @@ export default {
             ],
           },
           { text: "Environments", link: "/environments" },
-          { text: "Deployment (TODO)", link: "/deployment" },
+          {
+            text: "Deployment (TODO)",
+            link: "/deployment",
+            items: [{ text: "Checklist", link: "/deployment/checklist" }],
+          },
           { text: "CLI reference", link: "/cli" },
         ],
       },
