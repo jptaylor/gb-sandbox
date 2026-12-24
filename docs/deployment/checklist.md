@@ -43,9 +43,9 @@ In `deploy/environments.yaml`, under `dev`, replace the placeholders:
    | `PIPECAT_CLOUD_API_KEY` | The public key from step 1 |
 
 3. Back the file up in a password manager. It's the only copy.
-4. Run `gb env check --target dev`. Until you set up the agents, it should list only `OPENAI_API_KEY` and
-   `DEEPGRAM_API_KEY` as missing. It doesn't connect to
-   anything yet, or notice a placeholder you left in step 2.
+4. Run `gb env check --target dev`. Until you set up the voice agent, it should warn only that `OPENAI_API_KEY` and
+   `DEEPGRAM_API_KEY` aren't filled in. It doesn't connect to anything yet, or notice a placeholder you left in
+   step 2.
 5. Run `gb db status --target dev`. This does connect, and should say the databases aren't created yet.
 
 ## 4. Deploy

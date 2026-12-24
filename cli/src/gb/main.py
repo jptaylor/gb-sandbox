@@ -99,6 +99,12 @@ def ready(config: Config, env: Environment, names: Iterable[str], own: bool = Fa
     return parts
 
 
+def leave_out(env: Environment, agents: dict[str, list[str]]) -> None:
+    for name, secrets in agents.items():
+        file = env_files.show(env_files.path_for(env.name))
+        mark("needs you", f"{name} is left out. To use it, fill in {', '.join(secrets)} in {file}")
+
+
 def database(env: Environment) -> Database:
     if not env.database:
         raise ConfigError(
@@ -146,7 +152,8 @@ def up(
     """Build and start the game and its docs, in the background. Only the docs and the databases
     work today.
 
-    Name parts to start only those. Parts that already run are left alone."""
+    Name parts to start only those. Parts that already run are left alone, and agents without their
+    keys are left out."""
     banner()
     known(parts or [], (*PARTS, compose.DOCS))
     wanted = parts or [*PARTS, compose.DOCS]
@@ -215,9 +222,11 @@ def _up_game(parts: list[str]) -> list[str]:
     """Say what would start, and return the parts whose databases really can."""
     config = Config()
     env = config.environment("local")
-    chosen = ready(config, env, parts, own=True)
+    waiting = {} if parts else env_files.agents_without_keys(env, config.secrets_for("local"))
+    chosen = ready(config, env, [p for p in parts or env.parts if p not in waiting], own=True)
     names = [part.name for part in chosen]
     heading(env, f"up {' '.join(names)}")
+    leave_out(env, waiting)
     would([f"build {', '.join(names)} from this checkout"])
     stored = [name for name in names if name in SETTINGS]
     here = bool(stored) and database(env).only_here
@@ -357,14 +366,20 @@ def env_show(parts: Parts = None, target: Target = "local") -> None:
 
 @environments.command("check")
 def env_check(target: Target = "local") -> None:
-    """Check an environment is ready: its settings and secrets. Doesn't reach the hosts yet."""
+    """Check an environment is ready: its settings and secrets. Doesn't reach the hosts yet.
+
+    An agent without its keys is only a warning, since the rest runs without it."""
     config = Config()
     env = config.environment(target)
     heading(env, "env check")
     mark("done", "deploy/environments.yaml")
-    values = env_files.load(target, env.parts.values(), config.secrets_for(target), own=True)
+    known_secrets = config.secrets_for(target)
+    waiting = env_files.agents_without_keys(env, known_secrets)
+    parts = [part for name, part in env.parts.items() if name not in waiting]
+    values = env_files.load(target, parts, known_secrets, own=True)
     mark("done", env_files.show(env_files.path_for(target)))
-    for part in env.parts.values():
+    leave_out(env, waiting)
+    for part in parts:
         count = len(env_files.variables(env, part, values))
         mark("done", f"{part.name} would start with {count} variables")
     would(dict.fromkeys(step for p in env.parts.values() for step in HOSTS[p.host].check(p)))
