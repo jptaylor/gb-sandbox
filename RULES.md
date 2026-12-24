@@ -27,7 +27,7 @@ docs.
 
 | Starts with | Read by |
 |---|---|
-| `GB_` | The world server, or more than one part |
+| `GB_` | The world server, more than one part, or `gb` itself |
 | `API_`, `VOICE_`, `TEXT_` | Only that part |
 | The name it came with, such as `OPENAI_API_KEY` | A provider or library that expects it |
 

@@ -17,6 +17,10 @@ defaults:
     GB_LOCAL_ADMIN_SESSIONS: false
   api:
     API_REQUIRE_TLS: true
+    API_SMTP_HOST: smtp.example.com
+    API_SMTP_PORT: 587
+    API_SMTP_USER: gradient-bang
+    API_EMAIL_FROM: noreply@example.com
   voice, text:
     GB_WORLD_CALL_CAP_SECS: 6.0
     GB_WORLD_LINK_WAIT_SECS: 2.0
@@ -32,8 +36,11 @@ defaults:
 # Each secret, and who reads it. `only` names the environments that need it.
 secrets:
   generated: # `setup` creates these
-    WORLD_PASSWORD: [world]
-    AUTH_PASSWORD: [api]
+    # `gb` turns these into the one address each part gets. Only it ever sees the migrating logins.
+    GB_DB_WORLD_PASSWORD: [gb]
+    GB_DB_WORLD_MIGRATE_PASSWORD: [gb]
+    GB_DB_API_PASSWORD: [gb]
+    GB_DB_API_MIGRATE_PASSWORD: [gb]
     BETTER_AUTH_SECRET: [api]
     GB_INTROSPECTION_SECRET: [world, api]
     GB_API_TOKEN: [world, api] # lets the API list and create characters, and nothing else
@@ -42,11 +49,14 @@ secrets:
     OPENAI_API_KEY: [voice, text]
     DEEPGRAM_API_KEY: [voice]
     PIPECAT_CLOUD_API_KEY: { readers: [api], only: [dev, prod] } # starts the voice agent there
+    API_SMTP_PASSWORD: { readers: [api], only: [dev, prod] }
+    GB_DB_OWNER_URL: { readers: [gb], only: [dev, prod] } # creates the databases and logins
 
 # ---------------------------------------------------------------- environments
 
 local:
   host: docker # everything, on this machine, built from this checkout
+  database: docker
   settings: # for every part that reads them
     GB_ENV: development
     GB_LOCAL_ADMIN_SESSIONS: true
@@ -56,12 +66,15 @@ local:
     url: http://localhost:3000
     settings:
       API_REQUIRE_TLS: false
+      API_SMTP_HOST: mailpit # a container. `gb watch api` has to use localhost
+      API_SMTP_PORT: 1025
   voice:
     url: http://localhost:7860
   text:
     url: http://localhost:7861
 
 dev:
+  database: neon
   world:
     host: ssh
     address: ops@dev.example.com
@@ -81,6 +94,7 @@ dev:
 
 prod:
   protected: true # changes need the name typed out
+  database: neon
   world:
     host: ssh
     address: ops@prod.example.com

@@ -7,7 +7,8 @@ import secrets
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from gb.environments import ROOT, ConfigError, Part, Secret, closest
+from gb.databases import DATABASES, SETTINGS, password
+from gb.environments import OWN, ROOT, ConfigError, Environment, Part, Secret, closest
 
 LINE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)")
 
@@ -59,13 +60,20 @@ def read(env: str, known: Mapping[str, Secret]) -> dict[str, str]:
     return values
 
 
-def load(env: str, parts: Iterable[Part], known: Mapping[str, Secret]) -> dict[str, str]:
-    """Every secret these parts need, or an error that names each missing one."""
+def load(
+    env: str, parts: Iterable[Part], known: Mapping[str, Secret], own: bool = False
+) -> dict[str, str]:
+    """Every secret these parts need, or an error that names each missing one. `own` adds the ones
+    `gb` uses itself, to reach the databases."""
     values = read(env, known)
     needed: dict[str, list[str]] = {}
     for part in parts:
         for name in part.secrets:
             needed.setdefault(name, []).append(part.name)
+    if own:
+        for secret in known.values():
+            if OWN in secret.readers:
+                needed.setdefault(secret.name, []).append(OWN)
     missing = [
         f"{name} is empty (needed by {', '.join(users)})"
         for name, users in needed.items()
@@ -76,13 +84,26 @@ def load(env: str, parts: Iterable[Part], known: Mapping[str, Secret]) -> dict[s
     return {name: values[name] for name in needed}
 
 
-def variables(part: Part, values: Mapping[str, str]) -> dict[str, str]:
-    """Exactly what one part starts with: its settings and its own secrets, nobody else's."""
+def variables(env: Environment, part: Part, values: Mapping[str, str]) -> dict[str, str]:
+    """Exactly what one part starts with: its settings, its own secrets and its database's address,
+    nobody else's."""
     settings = {
         name: str(item.value).lower() if isinstance(item.value, bool) else str(item.value)
         for name, item in part.settings.items()
     }
-    return settings | {name: values[name] for name in part.secrets}
+    result = settings | {name: values[name] for name in part.secrets}
+    if part.name in SETTINGS and env.database:
+        inside = env.from_source != part.name
+        secret = values[password(part.name)]
+        try:
+            address = DATABASES[env.database].address
+            result[SETTINGS[part.name]] = address(part.name, part.name, secret, values, inside)
+        except ValueError:  # its message could hold part of the address, so leave it out
+            raise ConfigError(
+                f"GB_DB_OWNER_URL in {show(path_for(env.name))} isn't a Postgres address.",
+                hint="It should look like postgresql://name:password@host/database.",
+            ) from None
+    return result
 
 
 def create(env: str, known: Mapping[str, Secret]) -> tuple[list[str], list[str]]:

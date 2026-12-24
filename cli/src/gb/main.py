@@ -15,7 +15,9 @@ import typer
 from rich.table import Table
 
 from gb import checkout, env_files
-from gb.environments import PARTS, Config, ConfigError, Environment, Part
+from gb.databases import DATABASES, SETTINGS
+from gb.databases.base import Database
+from gb.environments import OWN, PARTS, Config, ConfigError, Environment, Part
 from gb.hosts import HOSTS
 from gb.output import heading, out, problem, stub, would
 
@@ -65,11 +67,18 @@ def confirm(env: Environment, action: str, given: str | None, always: bool = Fal
         raise ConfigError("Names didn't match. Nothing was changed.")
 
 
-def ready(config: Config, env: Environment, names: Iterable[str]) -> list[Part]:
-    """The chosen parts, once every secret they need is present."""
+def ready(config: Config, env: Environment, names: Iterable[str], own: bool = False) -> list[Part]:
+    """The chosen parts, once every secret they need is present. `own` checks the ones gb needs to
+    reach the databases too."""
     parts = env.pick(names)
-    env_files.load(env.name, parts, config.secrets_for(env.name))
+    env_files.load(env.name, parts, config.secrets_for(env.name), own)
     return parts
+
+
+def database(env: Environment) -> Database:
+    if not env.database:
+        raise ConfigError(f"{env.name} has no database.")
+    return DATABASES[env.database]
 
 
 # ------------------------------------------------------------------ run it on this machine
@@ -99,12 +108,14 @@ def up(parts: Parts = None) -> None:
     """Build and start the game in Docker. Name parts to start only those."""
     config = Config()
     env = config.environment("local")
-    chosen = ready(config, env, parts or [])
+    chosen = ready(config, env, parts or [], own=True)
     names = [part.name for part in chosen]
     heading(env, f"up {' '.join(names)}")
-    would([f"build {', '.join(names)} from this checkout", "start Postgres"])
-    if databases := [name for name in names if name in ("world", "api")]:
-        would([f"migrate the {' and '.join(databases)} databases"])
+    would([f"build {', '.join(names)} from this checkout"])
+    if stored := [name for name in names if name in SETTINGS]:
+        would([*database(env).create, f"migrate the {' and '.join(stored)} databases"])
+    if "api" in names:
+        would(["start Mailpit, which catches email instead of sending it"])
     would([f"start {', '.join(names)}"])
     if "world" in names:
         would(["create the first world if there isn't one"])
@@ -125,7 +136,7 @@ def watch(part: Annotated[str, typer.Argument(help=f"One of {', '.join(PARTS)}."
     """Run one part from source and restart it when code changes."""
     config = Config()
     env = config.environment("local", from_source=part)
-    ready(config, env, [part])
+    ready(config, env, [part], own=True)
     heading(env, f"watch {part}")
     would(
         [
@@ -208,7 +219,17 @@ def show_config(parts: Parts = None, target: Target = "local") -> None:
         for name in part.secrets:
             state = "[green]set, hidden[/]" if held.get(name) else "[red]missing[/]"
             table.add_row("  " + name, state, "[dim]secret[/]")
+        if part.name in SETTINGS:
+            table.add_row("  " + SETTINGS[part.name], "[dim]hidden[/]", f"{env.database} database")
         out.print(f"\n[bold]{part.name}[/] on {part.host} {part.version or ''}".rstrip())
+        out.print(table)
+    if own := [s.name for s in config.secrets_for(target).values() if OWN in s.readers]:
+        table = Table(box=None, pad_edge=False, show_header=False)
+        for name in own:
+            table.add_row(
+                "  " + name, "[green]set, hidden[/]" if held.get(name) else "[red]missing[/]"
+            )
+        out.print("\n[bold]gb[/] itself, for the databases")
         out.print(table)
     if note:
         out.print()
@@ -222,12 +243,14 @@ def check(target: Target = "local") -> None:
     env = config.environment(target)
     heading(env, "check")
     out.print("  [green]ok[/] deploy/environments.yaml")
-    values = env_files.load(target, env.parts.values(), config.secrets_for(target))
+    values = env_files.load(target, env.parts.values(), config.secrets_for(target), own=True)
     out.print(f"  [green]ok[/] {env_files.show(env_files.path_for(target))}")
     for part in env.parts.values():
-        count = len(env_files.variables(part, values))
+        count = len(env_files.variables(env, part, values))
         out.print(f"  [green]ok[/] {part.name} would start with {count} variables")
     would(dict.fromkeys(step for p in env.parts.values() for step in HOSTS[p.host].check(p)))
+    if env.database:
+        would(database(env).check)
 
 
 @app.command(rich_help_panel=ENV)
@@ -281,11 +304,13 @@ def deploy(
     config = Config()
     env = config.environment(target)
     _remote(env)
-    chosen = ready(config, env, parts or [])
+    chosen = ready(config, env, parts or [], own=True)
     names = ", ".join(part.name for part in chosen)
     confirm(env, f"deploy {names}", confirm_target)
     heading(env, f"deploy {names}")
     would(["check the versions fit together"])
+    if any(part.name in SETTINGS for part in chosen):
+        would(database(env).create)
     for part in chosen:
         out.print(f"  [bold]{part.name}[/] {part.version} on {part.host}")
         would(HOSTS[part.host].deploy(part))
@@ -302,7 +327,7 @@ def rollback(
     config = Config()
     env = config.environment(target)
     _remote(env)
-    [chosen] = ready(config, env, [part])
+    [chosen] = ready(config, env, [part], own=True)
     confirm(env, f"roll back {part}", confirm_target)
     heading(env, f"rollback {part}")
     would(["check the older version still fits the others", *HOSTS[chosen.host].rollback(chosen)])
@@ -393,13 +418,14 @@ def db_migrate(
     confirm_target: Confirm = None,
 ) -> None:
     """Apply new migrations. Deploying the world or API does this too."""
-    _operate(target, "db migrate", ["apply new migrations to both databases"], confirm_target)
+    steps = [*_database(target).create, "apply new migrations to both databases"]
+    _operate(target, "db migrate", steps, confirm_target, own=True)
 
 
 @db.command("backup")
 def db_backup(target: Target = "local") -> None:
     """Save a copy of both databases."""
-    _operate(target, "db backup", ["save a copy of both databases"], reads=True)
+    _operate(target, "db backup", _database(target).backup, reads=True, own=True)
 
 
 @db.command("restore")
@@ -409,8 +435,9 @@ def db_restore(
     confirm_target: Confirm = None,
 ) -> None:
     """Replace both databases with a backup. Always asks first."""
-    steps = ["stop the world and API", f"replace both databases with {backup}", "start them again"]
-    _operate(target, "db restore", steps, confirm_target, destructive=True)
+    replace = [f"{step} {backup}" for step in _database(target).restore]
+    steps = ["stop the world and API", *replace, "start them again"]
+    _operate(target, "db restore", steps, confirm_target, destructive=True, own=True)
 
 
 @db.command("reset")
@@ -421,8 +448,13 @@ def db_reset(
     """Delete all data and start again. Always asks first, and never runs on a protected one."""
     if Config().environment(target).protected:
         raise ConfigError(f"{target} is protected, so its data can't be reset.")
-    steps = ["stop everything", "delete both databases", "migrate and create the first world"]
-    _operate(target, "db reset", steps, confirm_target, destructive=True)
+    steps = ["stop everything", "delete both databases", *_database(target).create]
+    steps.append("migrate and create the first world")
+    _operate(target, "db reset", steps, confirm_target, destructive=True, own=True)
+
+
+def _database(target: str) -> Database:
+    return database(Config().environment(target))
 
 
 def _operate(
@@ -433,10 +465,11 @@ def _operate(
     *,
     reads: bool = False,
     destructive: bool = False,
+    own: bool = False,
 ) -> None:
     config = Config()
     env = config.environment(target)
-    ready(config, env, ["world", "api"])
+    ready(config, env, ["world", "api"], own)
     if not reads:
         confirm(env, f"run {title}", confirmed, always=destructive)
     heading(env, title)

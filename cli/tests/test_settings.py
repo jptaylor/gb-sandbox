@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from gb import env_files
 from gb.environments import Config, ConfigError
 
 
@@ -21,6 +22,7 @@ defaults:
     VOICE_SPEED: 1
 local:
   host: docker
+  database: docker
   settings:
     GB_TOLL: 2
   world:
@@ -57,7 +59,9 @@ def test_our_environments_resolve(name: str) -> None:
 
 def addresses(tmp_path: Path, part: str, from_source: str = "") -> dict[str, object]:
     found = config(tmp_path, SHARED).environment("local", from_source).parts[part]
-    return {name: item.value for name, item in found.settings.items() if item.source[-4:] == ".url"}
+    return {
+        name: item.value for name, item in found.settings.items() if item.source.endswith(".url")
+    }
 
 
 def test_containers_find_each_other_by_name(tmp_path: Path) -> None:
@@ -129,3 +133,53 @@ def test_a_secret_must_say_who_reads_it(tmp_path: Path, value: str, problem: str
     with pytest.raises(ConfigError) as error:
         config(tmp_path, text)
     assert error.value.problems == (f"secrets: CLOUD_KEY {problem}",)
+
+
+def started_with(name: str, from_source: str = "", **changed: str) -> dict[str, dict[str, str]]:
+    """What every part in a real environment starts with, when each secret's value is its name."""
+    config = Config()
+    env = config.environment(name, from_source)
+    values = {secret: secret for secret in config.secrets_for(name)}
+    values |= {"GB_DB_OWNER_URL": "postgresql://owner:hush@db.example.com/main?sslmode=require"}
+    return {p.name: env_files.variables(env, p, values | changed) for p in env.parts.values()}
+
+
+@pytest.mark.parametrize("name", Config().names)
+def test_a_running_part_never_gets_another_login(name: str) -> None:
+    parts = started_with(name)
+    for part, setting in (("world", "GB_DATABASE_URL"), ("api", "API_DATABASE_URL")):
+        assert f"{part}:GB_DB_{part.upper()}_PASSWORD@" in parts[part][setting]
+    for given in parts.values():
+        assert "MIGRATE" not in str(given)
+        assert "hush" not in str(given)
+        assert not any(key.startswith("GB_DB_") for key in given)
+
+
+def test_each_database_builds_its_address() -> None:
+    login = "world:GB_DB_WORLD_PASSWORD"
+    for found, place in (
+        (started_with("local"), "postgres:5432/world"),
+        (started_with("local", "world"), "localhost:5432/world"),
+        (started_with("dev"), "db.example.com:5432/world?sslmode=require"),
+    ):
+        assert found["world"]["GB_DATABASE_URL"] == f"postgresql://{login}@{place}"
+
+
+@pytest.mark.parametrize("wrong", ["db.example.com", "postgresql://o:hush@db:hush/main"])
+def test_a_wrong_owner_address_is_never_shown(wrong: str) -> None:
+    with pytest.raises(ConfigError) as error:
+        started_with("dev", GB_DB_OWNER_URL=wrong)
+    assert "hush" not in f"{error.value.title}{error.value.hint}"
+
+
+@pytest.mark.parametrize(
+    ("line", "problem"),
+    [
+        ("", "say which database world and api use, such as docker"),
+        ("  database: dokcer\n", 'there is no database called "dokcer". Did you mean "docker"?'),
+    ],
+)
+def test_an_environment_picks_a_real_database(tmp_path: Path, line: str, problem: str) -> None:
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, SHARED.replace("  database: docker\n", line)).environment("local")
+    assert error.value.problems == (problem,)

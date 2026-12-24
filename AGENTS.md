@@ -19,7 +19,7 @@ Open these only when the task needs them.
 | Planning | The `plans` skill |
 | Any Git or GitHub action, however it's worded | The `git` skill |
 | Reviewing | The `review-changes` skill |
-| Settings, secrets, hosts or deploying | `cli/AGENTS.md` |
+| Settings, secrets, hosts, databases or deploying | `cli/AGENTS.md` |
 
 Skills are in `.agents/skills/`.
 

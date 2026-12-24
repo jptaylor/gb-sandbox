@@ -2,13 +2,13 @@
 
 from typing import TYPE_CHECKING
 
+from gb.databases import SETTINGS
 from gb.hosts.base import Host
 
 if TYPE_CHECKING:
     from gb.environments import Part
 
 ANYWHERE = frozenset({"world", "api", "voice"})
-DATABASES = {"world", "api"}
 
 
 def _where(part: "Part") -> str:
@@ -21,7 +21,7 @@ def check(part: "Part") -> list[str]:
 
 def deploy(part: "Part") -> list[str]:
     steps = [f"fetch the {part.name} image ({part.version}) on {_where(part)}"]
-    if part.name in DATABASES:
+    if part.name in SETTINGS:
         steps.append(f"migrate the {part.name} database")
     return [*steps, f"replace the {part.name} container", "wait until it reports healthy"]
 

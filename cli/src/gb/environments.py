@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
+from gb.databases import DATABASES, SETTINGS
 from gb.hosts import HOSTS
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -53,6 +54,8 @@ class Environment:
     name: str
     protected: bool
     parts: Mapping[str, Part]
+    database: str | None = None  # which spec, for the parts that have one
+    from_source: str = ""  # the part running outside Docker, if any
 
     def pick(self, names: Iterable[str]) -> list[Part]:
         """The named parts in deploy order, or all of them when none are named."""
@@ -208,7 +211,7 @@ class Config:
         problems: list[str] = []
         raw = _table(self.data[name], name, problems)
         for key in raw:
-            if key not in ("host", "protected", "settings", *PARTS):
+            if key not in ("host", "database", "protected", "settings", *PARTS):
                 problems.append(f'"{key}" isn\'t a part or an option.{closest(key, PARTS)}')
         protected = raw.get("protected", False)
         if not isinstance(protected, bool):
@@ -227,10 +230,19 @@ class Config:
             parts[part] = self._part(name, part, str(host), section, shared, problems)
         if not parts and not problems:
             problems.append("no part has a host, so nothing would run")
+        database = raw.get("database")
+        if database is not None and database not in DATABASES:
+            problems.append(
+                f'there is no database called "{database}".{closest(database, DATABASES)}'
+            )
+        elif database is None and (stored := [part for part in parts if part in SETTINGS]):
+            problems.append(f"say which database {' and '.join(stored)} use, such as docker")
         self._check_reachable(parts, problems)
         if problems:
             raise ConfigError(f"{name} has problems in deploy/environments.yaml.", problems)
-        return Environment(name, protected, _with_addresses(parts, from_source))
+        return Environment(
+            name, protected, _with_addresses(parts, from_source), database, from_source
+        )
 
     def _part(
         self,
