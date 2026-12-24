@@ -35,7 +35,7 @@ def _compose(*args: str, quiet: bool = False) -> str:
             hint="See https://docs.docker.com/get-docker/",
         ) from None
     if done.returncode:
-        logs = f"docker compose --file {FILE.relative_to(ROOT)} logs"
+        logs = f"docker compose --file {FILE} logs"
         raise ConfigError(
             "Docker couldn't do that. Its message is above.",
             hint="Check that Docker is running and that nothing else uses the port.\n"
