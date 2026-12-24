@@ -57,9 +57,9 @@ code starts needing to know which agent it is in, split it completely.
 
 - Look for: `text_only`, `if voice` or any other switch between the two.
 
-**`gb` is only for running the game:** setting up, checking, deploying and operating an environment, and
-running a part from source. For linting, tests, hooks and releases, use a standard tool and set it up in the
-root `pyproject.toml` or `.config/lefthook.yml`. Don't write our own.
+**`gb` is only for running the game and its docs:** setting up, checking, deploying and operating an
+environment, running a part from source, and serving the docs. For linting, tests, hooks and releases, use a
+standard tool and set it up in the root `pyproject.toml` or `.config/lefthook.yml`. Don't write our own.
 
 - Look for: a `gb` command that only makes sense to someone editing this repository, or a script that does
   what a standard tool already does.

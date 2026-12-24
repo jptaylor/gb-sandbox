@@ -25,5 +25,7 @@ check:
       run: uv run --locked ruff format --check .
     - name: test Python
       run: uv run --locked pytest -q
+    - name: build docs
+      run: pnpm --dir docs install --frozen-lockfile --silent && pnpm --dir docs build
     - name: changelog notes
       run: uv run --locked towncrier build --draft --version next

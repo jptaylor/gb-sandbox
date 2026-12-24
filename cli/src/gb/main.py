@@ -2,8 +2,8 @@
 
 It is for running the game. Tools for changing the code are set up in the root pyproject.toml.
 
-Choosing and checking an environment work. Running, deploying and operating the game are stubs that
-say what they would do.
+Choosing and checking an environment work, and so do the docs. Running, deploying and operating the
+game are stubs that say what they would do.
 """
 
 import json
@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 import typer
 from rich.table import Table
 
-from gb import checkout, env_files
+from gb import checkout, compose, env_files
 from gb.databases import DATABASES, SETTINGS, migrating
 from gb.databases.base import Database
 from gb.environments import OWN, PARTS, Config, ConfigError, Environment, Part
@@ -105,11 +105,27 @@ def setup(target: Target = "local") -> None:
 
 
 @app.command(rich_help_panel=RUN)
-def up(parts: Parts = None) -> None:
-    """Build and start the game in Docker. Name parts to start only those."""
+def up(
+    parts: Annotated[
+        list[str] | None,
+        typer.Argument(metavar="[PART]...", help=f"Any of {', '.join(PARTS)}, or docs."),
+    ] = None,
+) -> None:
+    """Build and start the game and its docs in Docker. Name parts to start only those. Only the
+    docs work today."""
+    wanted = parts or [*PARTS, compose.DOCS]
+    if game := [part for part in wanted if part != compose.DOCS]:
+        _up_game(game if parts else [])
+    if compose.DOCS in wanted:
+        out.print(f"  docs are at {compose.start_docs()}")
+    if game:
+        stub("the game")
+
+
+def _up_game(parts: list[str]) -> None:
     config = Config()
     env = config.environment("local")
-    chosen = ready(config, env, parts or [], own=True)
+    chosen = ready(config, env, parts, own=True)
     names = [part.name for part in chosen]
     heading(env, f"up {' '.join(names)}")
     would([f"build {', '.join(names)} from this checkout"])
@@ -121,16 +137,17 @@ def up(parts: Parts = None) -> None:
     would([f"start {', '.join(names)}"])
     if "world" in names:
         would(["create the first world if there isn't one"])
-    stub()
 
 
 @app.command(rich_help_panel=RUN)
 def down() -> None:
-    """Stop the game. Data is kept."""
+    """Stop the game and its docs. Data is kept. Only the docs work today."""
     env = Config().environment("local")
     heading(env, "down")
     would(["stop every container", "keep the database"])
-    stub()
+    compose.stop_docs()
+    out.print("  the docs are stopped")
+    stub("the game")
 
 
 @app.command(rich_help_panel=RUN)

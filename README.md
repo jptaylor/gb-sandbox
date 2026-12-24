@@ -12,6 +12,8 @@ advanced tool calling and low latency voice.
 
 > Early days: running and deploying the game only print what they would do.
 
+The docs start at [Getting started](docs/index.md). `gb up docs` serves them at `localhost:5180`.
+
 ## Install
 
 You need [Docker](https://docs.docker.com/get-docker/) and [uv](https://docs.astral.sh/uv/). From this

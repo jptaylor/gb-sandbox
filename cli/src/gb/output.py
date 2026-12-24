@@ -22,8 +22,12 @@ def would(steps: Iterable[str]) -> None:
         out.print(f"  would {escape(step)}")
 
 
-def stub() -> None:
-    out.print("[dim]Nothing ran. This command is a stub.[/]")
+def stub(only: str = "") -> None:
+    """`only` names the part of the command that is a stub, when the rest really ran."""
+    if only:
+        out.print(f"[dim]Nothing ran for {only}. That part is a stub.[/]")
+    else:
+        out.print("[dim]Nothing ran. This command is a stub.[/]")
 
 
 def problem(error: ConfigError) -> None:

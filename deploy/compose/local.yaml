@@ -1,0 +1,17 @@
+# What `gb up` runs on this machine. So far that is only the docs.
+name: gradient-bang
+
+services:
+  docs:
+    build: ../../docs
+    ports: ["127.0.0.1:5180:5180"] # only this machine can open it
+    # Mount only what the pages use. The dev server can serve any file it can see, so never mount
+    # the whole checkout or deploy/.env.<name>.
+    volumes:
+      - ../../docs:/site/docs # writable, because VitePress writes a passing file beside its config
+    # Hides packages installed on this machine, which may be for another system.
+    tmpfs: /site/docs/node_modules
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5180').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 1s
+      retries: 60

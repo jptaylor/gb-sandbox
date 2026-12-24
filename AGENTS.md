@@ -4,7 +4,8 @@ A multiplayer space trading game you play by talking to an AI agent. The player 
 agent turns it into commands, and one server decides what happens.
 
 > **Early days.** Parts are built one at a time. A folder whose `AGENTS.md` says **Stub** has no code yet. In
-> `gb`, choosing and checking an environment work. Running, deploying and operating the game don't yet.
+> `gb`, choosing and checking an environment work, and so do the docs. Running, deploying and operating the
+> game don't yet.
 
 ## What to open, and when
 
@@ -59,7 +60,7 @@ A **part** deploys on its own. **Uses** is the full list of what a folder may im
 | `cli` | `gb`, the command that sets up, deploys and operates all of it | `sdk` |
 | `deploy` | `environments.yaml`, secrets files, Compose, database and release files | |
 | `tests` | Tests that start several parts, without importing them. A part's own tests live with it | `sdk` |
-| `docs` | Long reference, such as every world command and agent tool | `protocol` |
+| `docs` | The docs site, for people and agents. `gb up docs` serves it | `protocol` |
 | `design` | Design files | |
 | `plans` | Planned work. Git ignores it for now, because the repository is public. Never copy a plan's text into anything public | |
 
