@@ -1,6 +1,14 @@
 # Gradient Bang
 
-A multiplayer space trading game you play by talking to an AI agent.
+<img width="640" src="design/intro.png" alt="Gradient Bang" />
+
+Gradient Bang is an online multiplayer universe where you explore, trade, battle, and collaborate with
+other players and with LLMs. Everything in the game is an AI agent, including the ship you command.
+
+The project demonstrates the full capabilities of realtime agentic workflows, such as multi-tasking,
+advanced tool calling and low latency voice.
+
+➡️ [Join the play test](https://www.gradient-bang.com)
 
 > Early days: running and deploying the game only print what they would do.
 
