@@ -1,5 +1,5 @@
-# The tools for this repository, and `gb`, which lives in cli/. Python parts such as the agents keep
-# their own project and lockfile, so each can deploy alone.
+# The tools for this repository, and `gb`, which lives in cli/. The agents are a project
+# of their own, with one lockfile between them, so gb never needs what they install.
 [project]
 name = "gradient-bang"
 version = "0.0.0"
@@ -21,7 +21,7 @@ gb = { workspace = true }
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["cli/src"]
+src = ["cli/src", "agents", "agents/*/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

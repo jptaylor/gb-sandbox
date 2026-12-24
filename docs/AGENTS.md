@@ -4,6 +4,10 @@ A VitePress site for people and agents. `gb up docs` serves it at `localhost:518
 
 - One page for each subject, with a line in the sidebar in `.vitepress/config.mjs`. This file isn't published.
 - Keep pages short: what it is, how to use it, then links. Say what isn't built yet.
-- Don't copy what a file already says. Show it with a VitePress include, or link to it.
-- The container sees only this folder. To include a file from elsewhere, mount that one file in
-  `deploy/compose/local.yaml`, never a folder that holds secrets.
+- Don't copy what a file already says. Show it with a VitePress include, or link to it. A missing file or region gives
+  no error, so look at the page.
+- `generated/` is written from the code when you commit. Never edit it.
+- Mark what can't be written yet with TODO.
+- The container sees only this folder and what the pages include. To include something else, mount just that in
+  `deploy/compose/local.yaml`, and never a folder that holds secrets.
+- Pages here reload as you edit. After changing something they include from elsewhere, run `gb up docs` again.

@@ -4,4 +4,4 @@ The agent behind the terminal client. Runs only on `local`.
 
 - Nothing here caters for voice.
 
-**Stub.** Nothing is built here yet.
+**Stub.** Only a list of placeholder tools, in `src/gb_text/tools.py`.

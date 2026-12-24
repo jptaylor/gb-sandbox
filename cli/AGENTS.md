@@ -30,7 +30,7 @@ Each part's `host` picks a module in `src/gb/hosts/`. Pipecat Cloud runs only `v
 server over the internet, so that needs a `wss://` address.
 
 An environment's `database` picks a module in `src/gb/databases/`. Keep a provider's name out of all other code.
-`docs/databases.md` has the logins and setup.
+`docs/environments.md` has the logins and setup.
 
 ## Layout
 

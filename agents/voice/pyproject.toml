@@ -1,0 +1,13 @@
+[project]
+name = "gb-voice"
+version = "0.0.0"
+description = "The Gradient Bang voice agent"
+requires-python = ">=3.12"
+dependencies = ["gb-agents"]
+
+[tool.uv.sources]
+gb-agents = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14"]
+build-backend = "uv_build"

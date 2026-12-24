@@ -1,0 +1,75 @@
+"""Writes the docs' list of tools from the agents' own code, so nobody has to keep it up to date.
+
+    uv run --project agents agents/tools_page.py
+
+A commit that changes an agent runs this for you: see .config/lefthook.yml.
+"""
+
+import inspect
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from pipecat.adapters.llm.schemas.direct_function import DirectFunctionWrapper
+from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
+
+from gb_agents.tasks.tools import TOOLS as TASK_TOOLS
+from gb_text.tools import TOOLS as TEXT_TOOLS
+from gb_voice.tools import TOOLS as VOICE_TOOLS
+
+PAGE = Path(__file__).parents[1] / "docs" / "generated" / "tools.md"
+AGENTS = {"Voice": VOICE_TOOLS, "Text": TEXT_TOOLS, "Tasks": TASK_TOOLS}
+
+
+def page(agents: Mapping[str, Sequence[Callable[..., Any]]]) -> str:
+    """Every tool once, read the way Pipecat reads it for the model."""
+    tools: dict[str, DirectFunctionWrapper] = {}
+    users: dict[str, list[str]] = {}
+    for agent, listed in agents.items():
+        for tool in ToolsSchema(standard_tools=list(listed)).direct_functions:
+            if tools.setdefault(tool.name, tool).function is not tool.function:
+                raise ValueError(f"Two different tools are called {tool.name}. Share one of them.")
+            users.setdefault(tool.name, []).append(agent)
+    header = ["Tool", *agents]
+    rows = [
+        [f"[`{name}`](#{name})", *("Yes" if agent in users[name] else "" for agent in agents)]
+        for name in tools
+    ]
+    return "\n\n".join([_table(header, rows), *map(_section, tools.values())]) + "\n"
+
+
+def _section(tool: DirectFunctionWrapper) -> str:
+    text = f"## `{tool.name}` {{#{tool.name}}}\n\n{tool.description}"
+    signature = inspect.signature(tool.function).parameters
+    rows = []
+    for name, schema in tool.properties.items():
+        if not schema.get("description"):
+            raise ValueError(f"{tool.name} doesn't say what {name} is. Add it to the docstring.")
+        default = signature[name].default
+        needed = "No" if default is None else f"No, default `{default}`"
+        if name in tool.required:
+            needed = "Yes"
+        rows.append([f"`{name}`", _type(schema), needed, schema["description"]])
+    if not rows:
+        return f"{text}\n\nIt takes no arguments."
+    return f"{text}\n\n{_table(['Argument', 'Type', 'Required', 'Meaning'], rows)}"
+
+
+def _type(schema: Mapping[str, Any]) -> str:
+    if "enum" in schema:
+        return " or ".join(f"`{value}`" for value in schema["enum"])
+    if "anyOf" in schema:  # None only means that it can be left out, which has its own column
+        return " or ".join(_type(kind) for kind in schema["anyOf"] if kind != {"type": "null"})
+    if schema.get("type") == "array" and "items" in schema:
+        return f"list of {_type(schema['items'])}"
+    return schema.get("type", "any")
+
+
+def _table(header: list[str], rows: list[list[str]]) -> str:
+    lines = [header, ["---"] * len(header), *rows]
+    cells = [[" ".join(cell.split()).replace("|", "\\|") for cell in line] for line in lines]
+    return "\n".join(f"| {' | '.join(line)} |" for line in cells)
+
+
+if __name__ == "__main__":
+    PAGE.write_text(page(AGENTS))

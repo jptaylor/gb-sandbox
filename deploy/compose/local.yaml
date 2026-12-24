@@ -10,6 +10,11 @@ services:
     # the whole checkout or deploy/.env.<name>.
     volumes:
       - ../../docs:/site/docs # writable, because VitePress writes a passing file beside its config
+      # What the pages show from elsewhere.
+      - ../../AGENTS.md:/site/AGENTS.md:ro
+      - ../../.agents/skills:/site/.agents/skills:ro
+      - ../../agents/shared/src/gb_agents/tools:/site/agents/shared/src/gb_agents/tools:ro
+      - ../environments.yaml:/site/deploy/environments.yaml:ro
     # Hides packages installed on this machine, which may be for another system.
     tmpfs: /site/docs/node_modules
     healthcheck:

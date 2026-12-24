@@ -3,7 +3,7 @@
 A multiplayer space trading game you play by talking to an AI agent. The player says what they want, the
 agent turns it into commands, and one server decides what happens.
 
-> **Early days.** Parts are built one at a time. A folder whose `AGENTS.md` says **Stub** has no code yet. In
+> **Early days.** Parts are built one at a time. A folder whose `AGENTS.md` says **Stub** has no real code yet. In
 > `gb`, choosing and checking an environment work, and so do the docs. Running, deploying and operating the
 > game don't yet.
 
@@ -26,6 +26,7 @@ Skills are in `.agents/skills/`.
 
 ## How it works
 
+<!-- #region how -->
 1. The player signs in on the **API** and picks or creates a character. The API asks the world server for the
    characters, and checks that the chosen one belongs to the account.
 2. The API issues a play token and starts a voice or text **agent** with that character.
@@ -40,9 +41,11 @@ which has its own private connection to it.
 
 The **protocol** has two halves, each with its own version: the world server to everyone, and clients to
 agents. The world server accepts the current version and the one before.
+<!-- #endregion how -->
 
 ## Where everything lives
 
+<!-- #region where -->
 A **part** deploys on its own. **Uses** is the full list of what a folder may import. Shared code goes in
 `packages/`, or in `agents/shared` when only agents need it.
 
@@ -63,16 +66,21 @@ A **part** deploys on its own. **Uses** is the full list of what a folder may im
 | `docs` | The docs site, for people and agents. `gb up docs` serves it | `protocol` |
 | `design` | Design files | |
 | `plans` | Planned work. Git ignores it for now, because the repository is public. Never copy a plan's text into anything public | |
+<!-- #endregion where -->
 
 ## Making a change
 
+<!-- #region change -->
 | To add or change | Touch, in order |
 |---|---|
 | A message between parts | `packages/protocol`, what `packages/sdk` generates from it, `server/world`, whoever uses it, `docs` |
+| An agent tool | `agents/shared/AGENTS.md` says where it goes. A commit rewrites the docs' list of tools |
 | A setting | `defaults` in `deploy/environments.yaml`, then the part that reads it |
 | A secret | `secrets` in `deploy/environments.yaml`, then `gb setup` for each environment |
 | A check, a Git hook or a tool's settings | `.config/lefthook.yml`, or `pyproject.toml` at the root |
 | A part | Its folder and `AGENTS.md`, `PARTS` in `cli/src/gb/environments.py`, the hosts that can run it, `deploy/environments.yaml`, its lint and tests in `.config/lefthook.yml`, the table above |
+
+<!-- #endregion change -->
 
 `uv run lefthook run check --all-files` runs every check, as GitHub does.
 

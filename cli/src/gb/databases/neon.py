@@ -1,4 +1,4 @@
-"""Neon. docs/databases.md says how to set it up, and how to move off it."""
+"""Neon. docs/environments.md says how to set it up, and how to move off it."""
 
 from collections.abc import Mapping
 from urllib.parse import urlsplit

@@ -1,0 +1,110 @@
+# Architecture
+
+The player tells an AI agent what they want. The agent turns it into commands, and one server decides what happens.
+
+> [!WARNING] This is the agreed design
+> No part is built yet. This page is what each one is being built to do.
+
+## The parts
+
+A part is something that deploys on its own. There are four: the API, the world server and two agents.
+
+```mermaid
+flowchart TB
+  client["<b>Client</b><br>web or terminal"]
+  api["<b>API</b><br>sign-in and characters"]
+  agent["<b>Agent</b><br>voice or text, with its tasks"]
+  world["<b>World server</b><br>the rules and the live world"]
+  gb["<b>gb</b><br>for operators"]
+  apidb[("API database")]
+  worlddb[("World database")]
+
+  client -- "1. sign in, pick a character" --> api
+  api -- "2. start" --> agent
+  client <-- "3. talk or type" --> agent
+  agent <-- "4. commands and updates" --> world
+  api <-- "characters, token checks" --> world
+  gb -- "private connection" --> world
+  api --- apidb
+  world --- worlddb
+```
+
+| Part | Its job | What it keeps |
+|---|---|---|
+| **World server** | Runs the game: every rule, price and result. One process that never stops | The world, characters and tasks, in its own database |
+| **API** | Everything before play: sign-in, choosing a character, play tokens and starting an agent | Accounts and sign-ins, in its own database |
+| **Voice agent** | Talks with the player, sends commands, and runs tasks | Nothing. It ends with the session |
+| **Text agent** | The same by typing, for the terminal client | Nothing. It ends with the session |
+
+The clients aren't parts. They show what the agent passes on, and never connect to the world server.
+
+## From sign-in to sign-off
+
+<!--@include: ../AGENTS.md#how-->
+
+```mermaid
+sequenceDiagram
+  actor Player as Player's client
+  participant API
+  participant Agent
+  participant World as World server
+  Player->>API: Sign in
+  API->>World: Which characters does this account have?
+  World-->>API: Characters
+  Player->>API: Play as this one
+  API->>Agent: Start, with a play token
+  Agent->>World: Connect with the play token
+  World->>API: Is this token still good?
+  API-->>World: Yes
+  Note over Player,World: The active session begins
+  loop Until the player leaves
+    Player->>Agent: "Sell my cargo"
+    Agent->>World: Command
+    World-->>Agent: Result and updates
+    Agent-->>Player: What happened
+  end
+  Agent->>World: Cancel any tasks
+  Note over Player,World: The active session ends
+```
+
+## How a command works
+
+1. An agent sends a **command**, such as a trade. A **query** asks for something and changes nothing.
+2. The world server checks it against the rules. If it isn't allowed, it answers with a **refusal** that says why.
+3. If it is, the world server makes the change and saves it.
+4. Only then does it answer the agent, and tell everyone else who may see the change.
+
+This is why nobody ever hears of something that a crash could undo.
+
+- **Clients and agents never work out a price, a limit or the odds.** They ask the world server.
+- **Operators follow the same path.** `gb` sends commands too, and never edits the database.
+
+## Tasks
+
+A task is a longer job for one ship, such as a trade run. It has its own model, tools and limits, and runs inside
+the agent's process while the conversation carries on.
+
+A task stops when the active session ends. If the agent crashes, the world server ends the task once its lease on the
+ship runs out. [Tasks](/agents/tasks) has the limits.
+
+## Who may connect
+
+| Proof | Who holds it | What it allows |
+|---|---|---|
+| Sign-in | A player's client | Using the API as that account |
+| Play token | The agent, from the API | Playing as that player. It never reaches a client |
+| `GB_GATEWAY_TOKEN` | Agents | Connecting to the world server at all. A play token is needed too |
+| `GB_API_TOKEN` | The API | Listing and creating characters, and nothing else |
+| `GB_INTROSPECTION_SECRET` | The world server | Asking the API whether a play token is still good |
+
+## Built to change
+
+- **Hosts and databases are swappable.** A part only sees its settings and an ordinary Postgres address, so moving one
+  doesn't change its code. See [Environments](/environments).
+- **Voice and text never cater for each other.** They share only code that both use unchanged.
+- **Tasks could run on their own one day.** Their code never relies on the conversation.
+
+## TODO
+
+- The messages in each half of the protocol, once `packages/protocol` is built.
+- What runs inside the world server and the API, once each is built.

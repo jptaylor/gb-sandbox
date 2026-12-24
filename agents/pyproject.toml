@@ -1,0 +1,25 @@
+# The voice and text agents and the code they share. One lockfile, so all of them run the same Pipecat.
+# Each still deploys alone: `uv sync --package gb-voice` installs only what voice needs.
+[project]
+name = "agents"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["gb-agents", "gb-text", "gb-voice"]
+
+[dependency-groups]
+dev = ["pytest>=9.0.0"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["shared", "text", "voice"]
+
+[tool.uv.sources]
+gb-agents = { workspace = true }
+gb-text = { workspace = true }
+gb-voice = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
