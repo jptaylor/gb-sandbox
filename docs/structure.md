@@ -56,14 +56,14 @@ newer. Clients are standalone, so they aren't covered here.
 [uv](https://docs.astral.sh/uv/) manages the Python packages, and [pnpm](https://pnpm.io) the JavaScript ones. Each
 project's `pyproject.toml` or `package.json` lists what it needs, and its lockfile has the exact versions.
 
-The rest of this section takes them in order of importance. Each starts with what it is, then what it's for. The table
-says which of that is still only planned.
+The rest of this section takes them in order of importance: what each one is, then what it's for. Only `gb`, the docs
+and the agents' placeholder tools exist so far. The rest describes what each will be.
 
 ### The protocol
 
-**What it is:** a TypeScript package of Zod schemas, one for each message, in `packages/protocol`. A schema says what
-the message is called, what it carries and what can come back. Other code imports the package, and it never runs on its
-own.
+**What it is (planned):** a TypeScript package, in `packages/protocol`, that defines each message with Zod: its name,
+what it carries and what can come back. The servers import it. Python code gets the same messages through the SDK,
+which is partly generated from it. It never runs on its own. What defines the client half isn't decided.
 
 **What it's for:** letting parts that deploy separately understand each other. It's the list of everything they can say
 to each other about the game, so if it has no message for something, an agent can't ask the world server for it. That's
@@ -141,8 +141,8 @@ client, and one to the world server. Apart from the audio, everything on those t
 
 ### The world server
 
-**What it is:** a TypeScript program on Node.js, in `server/world`. It runs as one long-lived process with its own
-Postgres database, and agents and the API connect to it over WebSockets.
+**What it is (planned):** a TypeScript program on Node.js, in `server/world`. It runs as one long-lived process with
+its own Postgres database, and agents and the API connect to it over WebSockets.
 
 **What it's for:** running the game. It's the only code that knows the rules. Everything else asks it, so each price,
 limit and chance is written once, here.
@@ -157,8 +157,8 @@ steps.
 
 ### The Python SDK
 
-**What it is:** a Python package, in `packages/sdk`. It has a Pydantic model for each message and a WebSocket client
-that sends and receives them.
+**What it is (planned):** a Python package, in `packages/sdk`. It has a Pydantic model for each message and a WebSocket
+client that sends and receives them.
 
 **What it's for:** letting Python code play the game. Without it, the agents, `gb` and the tests would each need their
 own code to connect.
@@ -187,8 +187,8 @@ through the SDK, and a few, such as the volume, are the agent's own business. No
 
 ### The API
 
-**What it is:** a TypeScript web server on Node.js, in `server/api`. It uses Hono to answer HTTPS requests and Better
-Auth for sign-in, and has its own Postgres database.
+**What it is (planned):** a TypeScript web server on Node.js, in `server/api`. It uses Hono to answer HTTPS requests
+and Better Auth for sign-in, and has its own Postgres database.
 
 **What it's for:** everything before play. It knows who someone is, but nothing about the game: it asks the world
 server for their characters, then starts an agent with a play token. After that it's out of the way, except to confirm
@@ -196,8 +196,8 @@ that the token is still good.
 
 ### gb and the settings
 
-**What they are:** `cli` is a Python command-line program built with Typer. `deploy` holds the files it reads, mostly
-YAML.
+**What they are:** `cli` is a Python command-line program built with Typer. `deploy` holds its YAML and secrets files,
+and a guide for each vendor.
 
 **What they're for:** running the game, rather than being part of it. `deploy/environments.yaml` says where each part
 runs and with which settings. `gb` turns that into the environment variables each part reads, so no part ever opens the
