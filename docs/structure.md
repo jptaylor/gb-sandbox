@@ -33,23 +33,27 @@ The Python code reaches the protocol through the SDK, and the rest uses it direc
 
 ### What each one is built with
 
-There are two languages. The servers, the protocol and the web client will be TypeScript. The rest is Python, 3.12 or
-newer.
+There are two languages. The servers, the protocol and the web client are planned in TypeScript. The rest is Python,
+3.12 or newer.
 
-| Code | Language | Built with | Status |
-|---|---|---|---|
-| Protocol | TypeScript | [Zod](https://zod.dev) defines the messages, sent as [MessagePack](https://msgpack.org) | Planned |
-| World server | TypeScript | Postgres | Agreed |
-| | | [Node.js](https://nodejs.org), [ws](https://github.com/websockets/ws) for WebSockets | Planned |
-| Python SDK | Python | [Pydantic](https://docs.pydantic.dev) for the messages, [websockets](https://websockets.readthedocs.io) | Planned |
-| Agents | Python | [Pipecat](https://docs.pipecat.ai) | In use |
-| | | OpenAI for the model, Deepgram for speech, Daily and SmallWebRTC for audio | Agreed |
-| API | TypeScript | [Better Auth](https://www.better-auth.com) for sign-in, Postgres | Agreed |
-| | | Node.js, [Hono](https://hono.dev) for the web server | Planned |
-| Web client | TypeScript | [React](https://react.dev), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com), [Zustand](https://zustand.docs.pmnd.rs) for state, [Three.js](https://threejs.org) for the starfield | Planned |
-| Terminal client | Python | [Textual](https://textual.textualize.io) | Planned |
-| `gb` | Python | [Typer](https://typer.tiangolo.com), [Rich](https://rich.readthedocs.io), Docker Compose | In use |
-| Docs | Markdown | [VitePress](https://vitepress.dev), [Mermaid](https://mermaid.js.org) | In use |
+| Code | Built with | Status |
+|---|---|---|
+| Protocol, world half | TypeScript. [Zod](https://zod.dev) defines the messages, sent as [MessagePack](https://msgpack.org) | Planned |
+| Protocol, client half | [RTVI](https://docs.pipecat.ai/client/rtvi-standard), Pipecat's own messages between a client and an agent | Planned |
+| World server | Postgres | Agreed |
+| | TypeScript on [Node.js](https://nodejs.org), with [ws](https://github.com/websockets/ws) for WebSockets | Planned |
+| Python SDK | Python | Agreed |
+| | [Pydantic](https://docs.pydantic.dev) for the messages, [websockets](https://websockets.readthedocs.io) to connect | Planned |
+| Agents | Python and [Pipecat](https://docs.pipecat.ai) | In use |
+| | OpenAI for the model. Voice also uses Deepgram for speech, and Daily or SmallWebRTC for audio | Agreed |
+| API | [Better Auth](https://www.better-auth.com) for sign-in, Postgres | Agreed |
+| | TypeScript on Node.js, with [Hono](https://hono.dev) as the web server | Planned |
+| Web client | TypeScript, [React](https://react.dev), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com), and [Zustand](https://zustand.docs.pmnd.rs) for state | Planned |
+| | [Pipecat's JavaScript client](https://docs.pipecat.ai/client/js/introduction) to reach the voice agent | Planned |
+| | [Three.js](https://threejs.org), through [React Three Fiber](https://r3f.docs.pmnd.rs), for the starfield | Planned |
+| Terminal client | Python, with [Textual](https://textual.textualize.io) | Planned |
+| `gb` | Python, with [Typer](https://typer.tiangolo.com) and [Rich](https://rich.readthedocs.io), and Docker Compose | In use |
+| Docs | [VitePress](https://vitepress.dev) and [Mermaid](https://mermaid.js.org) | In use |
 
 - **In use:** the code here already has it.
 - **Agreed:** decided, but not in the code yet.
