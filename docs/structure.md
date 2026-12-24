@@ -63,7 +63,7 @@ and the agents' placeholder tools exist so far. The rest describes what each wil
 
 **What it is (planned):** a TypeScript package, in `packages/protocol`, that defines each message with Zod: its name,
 what it carries and what can come back. The servers import it. Python code gets the same messages through the SDK,
-which is partly generated from it. It never runs on its own. What defines the client half isn't decided.
+which is partly generated from it. The package never runs on its own. What defines the client half isn't decided.
 
 **What it's for:** letting parts that deploy separately understand each other. It's the list of everything they can say
 to each other about the game, so if it has no message for something, an agent can't ask the world server for it. That's

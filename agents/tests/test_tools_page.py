@@ -1,11 +1,11 @@
-"""The list of tools in the docs, and the rules that keep it right."""
+"""The lists of tools in the docs, and the rules that keep them right."""
 
 from typing import Literal, TypedDict
 
 import pytest
 from pipecat.services.llm_service import FunctionCallParams
 
-from tools_page import AGENTS, page
+from tools_page import AGENTS, page, summary
 
 
 async def dock(params: FunctionCallParams, bay: Literal["a", "b"], wait: int = 5) -> None:
@@ -23,6 +23,10 @@ def test_a_shared_tool_is_listed_once_with_its_arguments() -> None:
     assert text.count("## `dock`") == 1
     assert "| `bay` | `a` or `b` | Yes | Where to dock. |" in text
     assert "| `wait` | integer | No, default `5` | How long to wait. |" in text
+
+
+def test_an_agent_lists_its_own_tools_and_links_to_the_rest() -> None:
+    assert "| [`dock`](/agents/tools#dock) | Dock the ship. |" in summary([dock])
 
 
 def test_two_tools_cannot_share_a_name() -> None:

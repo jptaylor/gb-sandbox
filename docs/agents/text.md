@@ -12,6 +12,14 @@ It plays the same game with the same [tasks](/agents/tasks). It has no speech, s
 Neither agent has code that caters for the other. What both use unchanged is in `agents/shared`, and anything else
 belongs to one of them.
 
+## Its tools
+
+Placeholders for now, listed from its code. Each links to its arguments.
+
+::: v-pre
+<!--@include: ../generated/tools-text.md-->
+:::
+
 ## What it runs on
 
 | | |

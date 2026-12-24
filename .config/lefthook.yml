@@ -11,9 +11,9 @@ pre-commit:
     - name: write the CLI reference
       glob: "cli/src/*.py" # in every folder below, too
       run: uv run --locked typer gb.main utils docs --name gb --output docs/generated/cli.md && git add docs/generated/cli.md
-    - name: write the list of tools
+    - name: write the lists of tools
       glob: "agents/*.py"
-      run: uv run --quiet --locked --project agents agents/tools_page.py && git add docs/generated/tools.md
+      run: uv run --quiet --locked --project agents agents/tools_page.py && git add docs/generated/tools*.md
 
 commit-msg:
   jobs:

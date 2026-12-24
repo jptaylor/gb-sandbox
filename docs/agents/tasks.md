@@ -17,6 +17,14 @@ server ends the task.
 
 **Tasks stop when the active session ends.** They run inside the voice or text agent, not on their own.
 
+## Its tools
+
+Placeholders for now, listed from the task agent's code. Each links to its arguments.
+
+::: v-pre
+<!--@include: ../generated/tools-tasks.md-->
+:::
+
 ## Limits
 
 | Setting | What it controls |

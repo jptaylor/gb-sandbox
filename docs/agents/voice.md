@@ -13,6 +13,14 @@ The agent a player talks to. It listens, decides what to do, and answers out lou
 
 It plays one character for the whole active session, so it has no tools to create or switch one.
 
+## Its tools
+
+Placeholders for now, listed from its code. Each links to its arguments.
+
+::: v-pre
+<!--@include: ../generated/tools-voice.md-->
+:::
+
 ## What it runs on
 
 | | |

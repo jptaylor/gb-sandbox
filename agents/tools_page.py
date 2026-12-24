@@ -1,4 +1,4 @@
-"""Writes the docs' list of tools from the agents' own code, so nobody has to keep it up to date.
+"""Writes the docs' lists of tools from the agents' own code, so nobody has to keep it up to date.
 
     uv run --project agents agents/tools_page.py
 
@@ -18,7 +18,7 @@ from gb_agents.tasks.tools import TOOLS as TASK_TOOLS
 from gb_text.tools import TOOLS as TEXT_TOOLS
 from gb_voice.tools import TOOLS as VOICE_TOOLS
 
-PAGE = Path(__file__).parents[1] / "docs" / "generated" / "tools.md"
+GENERATED = Path(__file__).parents[1] / "docs" / "generated"
 AGENTS = {"Voice": VOICE_TOOLS, "Text": TEXT_TOOLS, "Tasks": TASK_TOOLS}
 
 
@@ -37,6 +37,15 @@ def page(agents: Mapping[str, Sequence[Callable[..., Any]]]) -> str:
         for name in tools
     ]
     return "\n\n".join([_table(header, rows), *map(_section, tools.values())]) + "\n"
+
+
+def summary(tools: Sequence[Callable[..., Any]]) -> str:
+    """One agent's tools, each linked to its place on the full page."""
+    listed = ToolsSchema(standard_tools=list(tools)).direct_functions
+    rows = [
+        [f"[`{tool.name}`](/agents/tools#{tool.name})", _plain(tool.description)] for tool in listed
+    ]
+    return _table(["Tool", "What it does"], rows) + "\n"
 
 
 def _section(tool: DirectFunctionWrapper) -> str:
@@ -86,4 +95,6 @@ def _table(header: list[str], rows: list[list[str]]) -> str:
 
 
 if __name__ == "__main__":
-    PAGE.write_text(page(AGENTS))
+    (GENERATED / "tools.md").write_text(page(AGENTS))
+    for agent, tools in AGENTS.items():
+        (GENERATED / f"tools-{agent.lower()}.md").write_text(summary(tools))
