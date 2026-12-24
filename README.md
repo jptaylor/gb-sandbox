@@ -1,7 +1,5 @@
 # Gradient Bang
 
-<img width="640" src="design/intro.png" alt="Gradient Bang" />
-
 Gradient Bang is an online multiplayer universe where you explore, trade, battle, and collaborate with
 other players and with LLMs. Everything in the game is an AI agent, including the ship you command.
 
