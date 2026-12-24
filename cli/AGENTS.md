@@ -38,6 +38,6 @@ An environment's `database` picks a module in `src/gb/databases/`. Keep a provid
 | A command | `src/gb/main.py` |
 | A host | A module in `src/gb/hosts/`, listed in its `__init__.py` |
 | A database spec | A module in `src/gb/databases/`, listed in its `__init__.py` |
-| An environment | A section in `deploy/environments.yaml`, then `gb setup --target <name>` |
+| An environment | A section in `deploy/environments.yaml`, its name in the `only` of each secret it needs, then `gb setup --target <name>` |
 
 An installed `gb` acts on the checkout you are standing in: `src/gb/checkout.py`.

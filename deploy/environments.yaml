@@ -66,8 +66,9 @@ local:
     url: http://localhost:3000
     settings:
       API_REQUIRE_TLS: false
-      API_SMTP_HOST: mailpit # a container. `gb watch api` has to use localhost
+      API_SMTP_HOST: mailpit # a container that catches email, and needs no sign-in
       API_SMTP_PORT: 1025
+      API_SMTP_USER: ""
   voice:
     url: http://localhost:7860
   text:

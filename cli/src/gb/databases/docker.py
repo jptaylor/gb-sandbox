@@ -18,4 +18,5 @@ SPEC = Database(
     create=["start Postgres in Docker", "create any missing databases and logins"],
     backup=["save both databases to a file with pg_dump"],
     restore=["load both databases with pg_restore from"],
+    only_here=True,
 )

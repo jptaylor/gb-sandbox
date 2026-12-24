@@ -17,3 +17,8 @@ def password(part: str) -> str:
     """The secret for the login a running part uses. It can't change the database's structure, and
     the part never sees the other one, GB_DB_<PART>_MIGRATE_PASSWORD."""
     return f"GB_DB_{part.upper()}_PASSWORD"
+
+
+def migrating(part: str) -> str:
+    """The login that can change a database's structure."""
+    return f"{part}_migrate"

@@ -15,7 +15,7 @@ import typer
 from rich.table import Table
 
 from gb import checkout, env_files
-from gb.databases import DATABASES, SETTINGS
+from gb.databases import DATABASES, SETTINGS, migrating
 from gb.databases.base import Database
 from gb.environments import OWN, PARTS, Config, ConfigError, Environment, Part
 from gb.hosts import HOSTS
@@ -69,8 +69,9 @@ def confirm(env: Environment, action: str, given: str | None, always: bool = Fal
 
 def ready(config: Config, env: Environment, names: Iterable[str], own: bool = False) -> list[Part]:
     """The chosen parts, once every secret they need is present. `own` checks the ones gb needs to
-    reach the databases too."""
+    reach their databases too."""
     parts = env.pick(names)
+    own = own and any(part.name in SETTINGS for part in parts)
     env_files.load(env.name, parts, config.secrets_for(env.name), own)
     return parts
 
@@ -113,7 +114,8 @@ def up(parts: Parts = None) -> None:
     heading(env, f"up {' '.join(names)}")
     would([f"build {', '.join(names)} from this checkout"])
     if stored := [name for name in names if name in SETTINGS]:
-        would([*database(env).create, f"migrate the {' and '.join(stored)} databases"])
+        would(database(env).create)
+        would([f"migrate the {name} database as {migrating(name)}" for name in stored])
     if "api" in names:
         would(["start Mailpit, which catches email instead of sending it"])
     would([f"start {', '.join(names)}"])
@@ -212,6 +214,8 @@ def show_config(parts: Parts = None, target: Target = "local") -> None:
     heading(env, "config")
     for part in chosen:
         table = Table(box=None, pad_edge=False, show_header=False, title_justify="left")
+        table.add_column(no_wrap=True)
+        table.add_column(overflow="fold")  # a cut-off address is no use
         for name, item in part.settings.items():
             value = str(item.value).lower() if isinstance(item.value, bool) else str(item.value)
             source = "[dim]default[/]" if item.source == "default" else f"[cyan]{item.source}[/]"
@@ -418,7 +422,8 @@ def db_migrate(
     confirm_target: Confirm = None,
 ) -> None:
     """Apply new migrations. Deploying the world or API does this too."""
-    steps = [*_database(target).create, "apply new migrations to both databases"]
+    logins = " and ".join(migrating(part) for part in SETTINGS)
+    steps = [*_database(target).create, f"apply new migrations to both databases as {logins}"]
     _operate(target, "db migrate", steps, confirm_target, own=True)
 
 
@@ -435,7 +440,8 @@ def db_restore(
     confirm_target: Confirm = None,
 ) -> None:
     """Replace both databases with a backup. Always asks first."""
-    replace = [f"{step} {backup}" for step in _database(target).restore]
+    spec = _database(target)
+    replace = [*spec.create, *(f"{step} {backup}" for step in spec.restore)]
     steps = ["stop the world and API", *replace, "start them again"]
     _operate(target, "db restore", steps, confirm_target, destructive=True, own=True)
 

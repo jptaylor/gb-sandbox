@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from gb.databases import SETTINGS
+from gb.databases import SETTINGS, migrating
 from gb.hosts.base import Host
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ def check(part: "Part") -> list[str]:
 def deploy(part: "Part") -> list[str]:
     steps = [f"fetch the {part.name} image ({part.version}) on {_where(part)}"]
     if part.name in SETTINGS:
-        steps.append(f"migrate the {part.name} database")
+        steps.append(f"migrate the {part.name} database as {migrating(part.name)}")
     return [*steps, f"replace the {part.name} container", "wait until it reports healthy"]
 
 

@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import yaml
 
 from gb.databases import DATABASES, SETTINGS
+from gb.databases.base import Database
 from gb.hosts import HOSTS
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -166,6 +167,8 @@ class Config:
                 for reader in readers:
                     if reader not in (*PARTS, OWN):
                         problems.append(f'secrets: {name} lists "{reader}", which isn\'t a part')
+                if OWN in readers and len(readers) > 1:
+                    problems.append(f"secrets: {name} is read by {OWN}, so no part can have it")
                 for env in only:
                     if env not in self.names:
                         problems.append(
@@ -237,6 +240,8 @@ class Config:
             )
         elif database is None and (stored := [part for part in parts if part in SETTINGS]):
             problems.append(f"say which database {' and '.join(stored)} use, such as docker")
+        elif database is not None:
+            self._check_database(name, DATABASES[database], parts, problems)
         self._check_reachable(parts, problems)
         if problems:
             raise ConfigError(f"{name} has problems in deploy/environments.yaml.", problems)
@@ -270,6 +275,8 @@ class Config:
             if key in section and not isinstance(section[key], str):
                 # YAML reads an unquoted 0.10 as the number 0.1.
                 problems.append(f"{part}: {key} should be text, so put it in quotes")
+            elif key == "url" and key in section and not _is_url(section[key]):
+                problems.append(f"{part}: url should look like https://example.com")
 
         settings = {key: Value(value, "default") for key, value in self.defaults[part].items()}
         settings |= {k: Value(v, env) for k, v in shared.items() if k in settings}
@@ -309,6 +316,16 @@ class Config:
             elif problem := self._setting_problem(env, (users or PARTS)[0], key, value):
                 problems.append(f"settings: {problem}")
 
+    def _check_database(
+        self, env: str, spec: Database, parts: dict[str, Part], problems: list[str]
+    ) -> None:
+        for secret in spec.needs:
+            if secret not in self.secrets_for(env):
+                problems.append(f"the {spec.name} database needs {secret}, so list {env} for it")
+        away = [p.name for p in parts.values() if p.name in SETTINGS and p.host != "docker"]
+        if spec.only_here and away:
+            problems.append(f"{' and '.join(away)} can't reach the {spec.name} database from there")
+
     @staticmethod
     def _check_reachable(parts: dict[str, Part], problems: list[str]) -> None:
         world = parts.get("world")
@@ -328,6 +345,7 @@ ADDRESSES = {
     "text": {"api": "API_TEXT_URL"},
 }
 ORIGIN = "GB_API_ORIGIN"  # the address players see, so it never becomes a container name
+MAIL, MAIL_CONTAINER = "API_SMTP_HOST", "mailpit"
 
 
 def _with_addresses(parts: dict[str, Part], from_source: str) -> dict[str, Part]:
@@ -344,7 +362,13 @@ def _with_addresses(parts: dict[str, Part], from_source: str) -> dict[str, Part]
         for reader in ("world", "api"):
             if reader in parts:
                 extra[reader][ORIGIN] = Value(str(parts["api"].url), "api.url")
-    return {n: replace(p, settings={**extra[n], **p.settings}) for n, p in parts.items()}
+    result = {n: replace(p, settings={**extra[n], **p.settings}) for n, p in parts.items()}
+    if from_source == "api" and "api" in result:
+        api = result["api"]
+        if MAIL in api.settings and api.settings[MAIL].value == MAIL_CONTAINER:
+            mail = Value("localhost", api.settings[MAIL].source)
+            result["api"] = replace(api, settings={**api.settings, MAIL: mail})
+    return result
 
 
 def _reach(target: Part, reader: Part, from_source: str) -> str:
@@ -356,6 +380,15 @@ def _reach(target: Part, reader: Part, from_source: str) -> str:
     name = "host.docker.internal" if from_source == target.name else target.name
     parsed = urlsplit(url)
     return parsed._replace(netloc=f"{name}:{parsed.port}" if parsed.port else name).geturl()
+
+
+def _is_url(text: str) -> bool:
+    try:
+        url = urlsplit(text)
+        _ = url.port  # refuses a port that isn't a number
+    except ValueError:
+        return False
+    return url.scheme in ("http", "https", "ws", "wss") and bool(url.hostname)
 
 
 def _same_kind(default: Scalar, value: object) -> bool:

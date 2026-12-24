@@ -14,3 +14,5 @@ class Database:
     create: list[str]  # safe to run again
     backup: list[str]
     restore: list[str]  # the name of the backup goes on the end
+    needs: tuple[str, ...] = ()  # secrets that `address` reads
+    only_here: bool = False  # runs on this machine, so parts elsewhere can't reach it

@@ -71,6 +71,8 @@ pull request that may merge.
 If the pull request conflicts, merge `origin/main` into the branch, resolve it by what both changes
 meant, and check again.
 
+The lock on `main` is `.github/ruleset.json`. After changing it, apply it with `gh api`.
+
 ## Stack
 
 When new work needs a branch that hasn't merged yet, branch from that branch and open the pull request

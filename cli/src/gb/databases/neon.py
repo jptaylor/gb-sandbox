@@ -24,4 +24,5 @@ SPEC = Database(
     create=["create any missing databases and logins in Neon, as the owner"],
     backup=["save both databases to a file with pg_dump, as the owner"],
     restore=["as the owner, load both databases with pg_restore from"],
+    needs=(OWNER,),
 )

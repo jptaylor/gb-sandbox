@@ -124,6 +124,7 @@ def test_a_secret_reaches_only_who_needs_it(tmp_path: Path) -> None:
     [
         ("[]", "needs a list of the parts that use it"),
         ("[bank]", 'lists "bank", which isn\'t a part'),
+        ("[gb, api]", "is read by gb, so no part can have it"),
         ("{ readers: [api] }", "should have readers and only, both lists"),
         ("{ readers: [api], only: [moon] }", 'lists "moon", which isn\'t an environment'),
     ],
@@ -183,3 +184,30 @@ def test_an_environment_picks_a_real_database(tmp_path: Path, line: str, problem
     with pytest.raises(ConfigError) as error:
         config(tmp_path, SHARED.replace("  database: docker\n", line)).environment("local")
     assert error.value.problems == (problem,)
+
+
+@pytest.mark.parametrize("wrong", ["localhost:7400", "ws://localhost:74OO", "ws://"])
+def test_a_mistyped_url_is_a_problem(tmp_path: Path, wrong: str) -> None:
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, SHARED.replace("ws://localhost:7400", wrong)).environment("local")
+    assert error.value.problems == ("world: url should look like https://example.com",)
+
+
+def test_a_database_needs_its_secrets(tmp_path: Path) -> None:
+    text = SHARED.replace("database: docker", "database: neon")
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, text).environment("local")
+    problem = "the neon database needs GB_DB_OWNER_URL, so list local for it"
+    assert error.value.problems == (problem,)
+
+
+def test_a_server_cannot_use_the_database_on_this_machine(tmp_path: Path) -> None:
+    moved = "  world:\n    host: ssh\n    address: ops@example.com\n    version: 1.0.0"
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, SHARED.replace("  world:", moved)).environment("local")
+    assert error.value.problems == ("world can't reach the docker database from there",)
+
+
+def test_the_api_finds_the_mail_catcher() -> None:
+    assert started_with("local")["api"]["API_SMTP_HOST"] == "mailpit"
+    assert started_with("local", "api")["api"]["API_SMTP_HOST"] == "localhost"
