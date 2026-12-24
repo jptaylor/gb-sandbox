@@ -1,16 +1,18 @@
 # Tools
 
-A tool is something an agent can do or look up. This page is written from the agents' code, so it always matches what
-the model is told.
+A tool is something an agent can do or look up. This page is written from the agents' code
+each time a tool is committed, and the model is told the same names, arguments and meanings.
 
 > [!WARNING] These are placeholders
 > They show how tools are written and listed. Each has a real name, arguments and description, but does nothing yet.
 
+::: v-pre
 <!--@include: ../generated/tools.md-->
+:::
 
 ## Add a tool
 
-A tool is one async function. Its name, arguments and docstring are all that the model and this page see:
+A tool is one async function. Its name, arguments and docstring say everything about it:
 
 <<< ../../agents/shared/src/gb_agents/tools/game.py#trade{python}
 

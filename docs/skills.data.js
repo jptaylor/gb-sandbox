@@ -8,11 +8,11 @@ export default {
     return files.sort().map((file) => {
       const text = fs.readFileSync(file, "utf-8");
       const description = text.match(/^description: (.*)$/m)[1];
-      const split = description.indexOf(". ") + 1;
+      const [, does, when] = description.match(/^(.*?\.)(?: (.*))?$/);
       return {
         name: path.basename(path.dirname(file)),
-        does: description.slice(0, split),
-        when: description.slice(split + 1),
+        does,
+        when,
       };
     });
   },

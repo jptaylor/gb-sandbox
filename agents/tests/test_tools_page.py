@@ -1,6 +1,6 @@
 """The list of tools in the docs, and the rules that keep it right."""
 
-from typing import Literal
+from typing import Literal, TypedDict
 
 import pytest
 from pipecat.services.llm_service import FunctionCallParams
@@ -40,6 +40,35 @@ def test_an_argument_needs_a_meaning() -> None:
 
     with pytest.raises(ValueError, match="jump doesn't say what sector is"):
         page({"Voice": [jump]})
+
+
+def test_a_tool_needs_a_docstring() -> None:
+    async def jump(params: FunctionCallParams) -> None: ...
+
+    with pytest.raises(ValueError, match="jump has no docstring"):
+        page({"Voice": [jump]})
+
+
+def test_an_argument_with_fields_is_refused_rather_than_half_shown() -> None:
+    class Deal(TypedDict):
+        price: int
+
+    async def sell(params: FunctionCallParams, deals: list[Deal]) -> None:
+        """Sell.
+
+        Args:
+            deals: What to sell.
+        """
+
+    with pytest.raises(ValueError, match="fields of its own"):
+        page({"Voice": [sell]})
+
+
+def test_a_docstring_cannot_add_html() -> None:
+    async def jump(params: FunctionCallParams) -> None:
+        """Jump to <sector>."""
+
+    assert "Jump to &lt;sector&gt;." in page({"Voice": [jump]})
 
 
 def test_every_agent_tool_can_be_documented() -> None:

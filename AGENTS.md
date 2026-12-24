@@ -55,7 +55,7 @@ A **part** deploys on its own. **Uses** is the full list of what a folder may im
 | `server/api` | **Part.** Sign-in, characters, play tokens and starting agents. Own database | `protocol` |
 | `agents/voice` | **Part.** The agent you talk to | `shared`, `sdk` |
 | `agents/text` | **Part.** The agent behind the terminal client. Runs only on `local` | `shared`, `sdk` |
-| `agents/shared` | What both agents use unchanged, including tasks | `sdk` |
+| `agents/shared` | What both agents use unchanged, including tasks. Their lockfile and the script that lists tools are in `agents/` | `sdk` |
 | `clients/web` | The web client | `protocol` |
 | `clients/tui` | The terminal client | `sdk` |
 | `packages/protocol` | Every message the parts send each other | |

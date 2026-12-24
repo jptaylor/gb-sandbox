@@ -7,7 +7,7 @@ pre-commit:
       glob: "*.py"
       run: uv run --locked ruff check --quiet --fix {staged_files} && uv run --locked ruff format --quiet {staged_files}
       stage_fixed: true
-    # Pages in docs/generated come from the code. Never edit them by hand.
+    # Pages in docs/generated come from the code, as it is in this folder. Never edit them by hand.
     - name: write the CLI reference
       glob: "cli/src/*.py" # in every folder below, too
       run: uv run --locked typer gb.main utils docs --name gb --output docs/generated/cli.md && git add docs/generated/cli.md

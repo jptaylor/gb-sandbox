@@ -23,7 +23,7 @@ server ends the task.
 |---|---|
 | `GB_TASK_MAX_STEPS` | The most steps in one task |
 | `GB_TASK_MAX_SECS` | The longest a task can run |
-| `GB_TASK_MAX_CORP_RUNS` | How many corp ships can have a task at once |
+| `GB_TASK_MAX_CORP_RUNS` | How many corp ships one character can have on tasks at once |
 | `GB_TASKS_OUTLIVE_SESSION` | Nothing yet. It's for tasks that could carry on without the player, which aren't built |
 
 `gb config voice` shows their values.

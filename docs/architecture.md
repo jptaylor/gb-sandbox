@@ -31,10 +31,10 @@ flowchart TB
 
 | Part | Its job | What it keeps |
 |---|---|---|
-| **World server** | Runs the game: every rule, price and result. One process that never stops | The world, characters and tasks, in its own database |
+| **World server** | Runs the game: every rule, price and result. One long-running process | The world, characters and tasks, in its own database |
 | **API** | Everything before play: sign-in, choosing a character, play tokens and starting an agent | Accounts and sign-ins, in its own database |
-| **Voice agent** | Talks with the player, sends commands, and runs tasks | Nothing. It ends with the session |
-| **Text agent** | The same by typing, for the terminal client | Nothing. It ends with the session |
+| **Voice agent** | Talks with the player, sends commands, and runs tasks | Nothing |
+| **Text agent** | The same by typing, for the terminal client | Nothing |
 
 The clients aren't parts. They show what the agent passes on, and never connect to the world server.
 
@@ -49,7 +49,7 @@ sequenceDiagram
   participant Agent
   participant World as World server
   Player->>API: Sign in
-  API->>World: Which characters does this account have?
+  API->>World: Which characters? (with a play token)
   World-->>API: Characters
   Player->>API: Play as this one
   API->>Agent: Start, with a play token
@@ -92,9 +92,9 @@ ship runs out. [Tasks](/agents/tasks) has the limits.
 | Proof | Who holds it | What it allows |
 |---|---|---|
 | Sign-in | A player's client | Using the API as that account |
-| Play token | The agent, from the API | Playing as that player. It never reaches a client |
+| Play token | The API, which makes it, and the agent | Acting for that player. It never reaches a client |
 | `GB_GATEWAY_TOKEN` | Agents | Connecting to the world server at all. A play token is needed too |
-| `GB_API_TOKEN` | The API | Listing and creating characters, and nothing else |
+| `GB_API_TOKEN` | The API | Listing and creating characters, and nothing else. A play token is needed too |
 | `GB_INTROSPECTION_SECRET` | The world server | Asking the API whether a play token is still good |
 
 ## Built to change
@@ -106,5 +106,6 @@ ship runs out. [Tasks](/agents/tasks) has the limits.
 
 ## TODO
 
+- How a client reaches its agent on `local`.
 - The messages in each half of the protocol, once `packages/protocol` is built.
 - What runs inside the world server and the API, once each is built.

@@ -5,6 +5,7 @@
 A commit that changes an agent runs this for you: see .config/lefthook.yml.
 """
 
+import html
 import inspect
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -39,23 +40,34 @@ def page(agents: Mapping[str, Sequence[Callable[..., Any]]]) -> str:
 
 
 def _section(tool: DirectFunctionWrapper) -> str:
-    text = f"## `{tool.name}` {{#{tool.name}}}\n\n{tool.description}"
+    if not tool.description:
+        raise ValueError(f"{tool.name} has no docstring, so the model can't tell what it does.")
+    text = f"## `{tool.name}` {{#{tool.name}}}\n\n{_plain(tool.description)}"
     signature = inspect.signature(tool.function).parameters
     rows = []
     for name, schema in tool.properties.items():
         if not schema.get("description"):
             raise ValueError(f"{tool.name} doesn't say what {name} is. Add it to the docstring.")
         default = signature[name].default
-        needed = "No" if default is None else f"No, default `{default}`"
+        needed = "No" if default is None else f"No, default `{default!r}`"
         if name in tool.required:
             needed = "Yes"
-        rows.append([f"`{name}`", _type(schema), needed, schema["description"]])
+        rows.append([f"`{name}`", _type(schema), needed, _plain(schema["description"])])
     if not rows:
         return f"{text}\n\nIt takes no arguments."
     return f"{text}\n\n{_table(['Argument', 'Type', 'Required', 'Meaning'], rows)}"
 
 
+def _plain(text: str) -> str:
+    """Keep `<` from being read as HTML. The page itself keeps `{{` from being read as code."""
+    return html.escape(text, quote=False)
+
+
 def _type(schema: Mapping[str, Any]) -> str:
+    if "properties" in schema:
+        raise ValueError(
+            "The docs can't show an argument with fields of its own yet. Add that here."
+        )
     if "enum" in schema:
         return " or ".join(f"`{value}`" for value in schema["enum"])
     if "anyOf" in schema:  # None only means that it can be left out, which has its own column
