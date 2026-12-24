@@ -92,6 +92,11 @@ Say in the commit message that the user agreed. When you review and can't see th
 
 **Fix the cause.** Skipping a test, hiding an error or adding a fallback leaves the problem in place.
 
+**Go easy on the user's machine.** They are working on it too. Never load it on purpose, such as with busy loops
+or by running a suite over and over to catch a flaky test. Reason about it instead, or write a load test, which
+belongs in `tests/` and runs only when the user asks. Anything you start in the background has its own time limit,
+and is gone before you finish.
+
 **Replacing something includes deleting the old version,** with its settings, tests and docs.
 
 **Keep guides terse.** Every agent pays for them. `AGENTS.md` says what goes where.
