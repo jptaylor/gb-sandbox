@@ -1,6 +1,6 @@
 # Rules
 
-Read these before you write or review code here. They cover what needs judgement. `just check` covers
+Read these before you write or review code here. They cover what needs judgement. `./gb check` covers
 what a script can decide. `GLOSSARY.md` says what our words mean, such as part and setting.
 
 If a task seems to need a rule broken, ask the user first. When you review, check the change against
@@ -51,7 +51,7 @@ copying it: to `agents/shared` for agents, `packages/sdk` for Python that talks 
 
 - Look for: a function that does the same job as another under a different name.
 
-**Game state changes only through commands,** for operators too. Use `gb-admin call`, not the database.
+**Game state changes only through commands,** for operators too. Use `./gb call`, not the database.
 
 **Tokens, grants and secrets stay on servers,** out of browser responses and logs.
 
@@ -63,7 +63,7 @@ do without it.
 **Ask before anything that's hard to undo:** deleting or rewriting stored data, or a protocol change that
 isn't an optional addition.
 
-Say in the pull request that the user agreed. When you review and can't see that they did, report it.
+Say in the commit message that the user agreed. When you review and can't see that they did, report it.
 
 ## Finishing well
 

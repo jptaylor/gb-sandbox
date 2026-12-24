@@ -1,5 +1,6 @@
 {
   "permissions": {
-    "deny": ["Bash(gh pr merge:*)", "Bash(git commit --no-verify:*)", "Bash(git push --no-verify:*)"]
+    "deny": ["Bash(gh pr merge*)", "Bash(git commit*--no-verify*)", "Bash(git push*--no-verify*)"],
+    "ask": ["Bash(./gb review*--skip*)", "Bash(./gb-admin review*--skip*)"]
   }
 }

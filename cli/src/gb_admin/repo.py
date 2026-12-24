@@ -84,7 +84,7 @@ def affected(files: Iterable[str]) -> list[str]:
         if owner:
             found.add(owner)
         elif not file.endswith(".md"):
-            found.add("cli")  # deploy/, justfile and the hooks are what the CLI runs on
+            found.add("cli")  # deploy/, gb-admin and the hooks are what the CLI runs on
     while more := {n for n, f in FOLDERS.items() if found & set(f.uses)} - found:
         found |= more
     return [name for name in FOLDERS if name in found]

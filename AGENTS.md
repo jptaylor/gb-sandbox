@@ -50,14 +50,14 @@ A **part** deploys on its own. Everything else is code the parts use, or tools f
 | `plans` | Work that is planned or under way, one short file each | |
 
 **Uses** is the full list of what a folder may import. If you need something from anywhere else, it
-belongs in `packages/`, or in `agents/shared` when only agents need it. `just check` reads the same list
+belongs in `packages/`, or in `agents/shared` when only agents need it. `./gb check` reads the same list
 to decide what to test, from `cli/src/gb_admin/repo.py`.
 
 ## Rules
 
 **Read `RULES.md` before you write or review code.** It says where values, game logic and helpers
-belong, how settings are named, and what to ask the user about first. Whatever reviews a change uses the
-same rules, through the `git` skill or `REVIEW.md`.
+belong, how settings are named, and what to ask the user about first. Every push that changes code is
+reviewed against the same rules.
 
 ## Plans
 
@@ -79,7 +79,7 @@ variables, never the file.
 - **Commands act on `local`** unless you pass `--target`. A `protected` environment needs its name
   typed before a change.
 
-`gb-admin config --target dev` shows every value and where it came from.
+`./gb config --target dev` shows every value and where it came from.
 
 ## Git
 
@@ -91,15 +91,16 @@ release turns the waiting notes into one version for the whole game. Merging nev
 
 | What holds the rules | Where |
 |---|---|
-| Quick rules on every commit and push | `lefthook.yml`, called by `.githooks/`. `just setup` or `just check` turns them on in a new clone |
-| The checks, here and on GitHub | `just check`, in `cli/src/gb_admin/checks.py` |
+| Quick rules on every commit and push | `lefthook.yml`, called by `.githooks/`. `./gb setup` or `./gb check` turns them on in a new clone |
+| The checks, here and on GitHub | `./gb check`, in `cli/src/gb_admin/checks.py` |
+| The review before a push | `REVIEW.md` says what it looks for. `cli/src/gb_admin/reviews.py` runs it |
 | When GitHub runs them, and tagging a version | `.github/workflows/checks.yml` |
-| The lock on `main` | `.github/ruleset.json`, applied by `just lock-main` |
+| The lock on `main` | `.github/ruleset.json`, applied by `./gb lock-main` |
 
 ## Running and deploying
 
-`just` lists every command, and `./gb-admin <command> --help` explains one. The two are the same:
-each recipe passes its options straight through.
+`./gb` is short for `./gb-admin`. On its own it lists every command, and `./gb <command> --help` explains
+one.
 
 Deploying is separate from releasing, and still a stub. Put the versions in
 `deploy/environments.yaml`, then use `plan`, `deploy` and `status`, on `dev` first and then on `prod`.
@@ -113,12 +114,12 @@ world server then needs a `wss://` address.
 
 | To add or change | Touch, in order |
 |---|---|
-| A message between parts | `packages/protocol`, `just gen`, `server/world`, whoever uses it, `docs` |
+| A message between parts | `packages/protocol`, `./gb gen`, `server/world`, whoever uses it, `docs` |
 | A setting | `defaults` in `deploy/environments.yaml`, then the part that reads it |
-| A secret | `secrets` in `deploy/environments.yaml`, then `just setup` for each environment |
-| An environment | A section in `deploy/environments.yaml`, then `just setup --target <name>` |
+| A secret | `secrets` in `deploy/environments.yaml`, then `./gb setup` for each environment |
+| An environment | A section in `deploy/environments.yaml`, then `./gb setup --target <name>` |
 | A host | A module in `cli/src/gb_admin/hosts/`, listed in its `__init__.py` |
-| A `gb-admin` command | `cli/src/gb_admin/main.py`, then a recipe in `justfile` |
+| A `gb-admin` command | `cli/src/gb_admin/main.py` |
 | A folder, or what one uses | `FOLDERS` in `cli/src/gb_admin/repo.py`, the table above |
 | A part | Its folder and `AGENTS.md`, `PARTS` in `cli/src/gb_admin/environments.py`, `deploy/environments.yaml`, then as for a folder |
 
@@ -140,5 +141,5 @@ Each fact has one home:
 | `.agents/skills/git/SKILL.md` | How to commit, open pull requests, merge and release |
 
 Leave out anything one command or one file already answers, such as a command's options, a setting's
-value or a version number. Copies of those go stale first. `just check` fails when a guide names a
+value or a version number. Copies of those go stale first. `./gb check` fails when a guide names a
 file, command or option that doesn't exist.

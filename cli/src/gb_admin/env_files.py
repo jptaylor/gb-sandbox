@@ -25,7 +25,7 @@ def read(env: str, known: Mapping[str, Secret]) -> dict[str, str]:
     path = path_for(env)
     if not path.exists():
         raise ConfigError(
-            f"{show(path)} doesn't exist.", hint=f"Create it with: gb-admin setup --target {env}"
+            f"{show(path)} doesn't exist.", hint=f"Create it with: ./gb setup --target {env}"
         )
     if path.stat().st_mode & 0o077:
         raise ConfigError(

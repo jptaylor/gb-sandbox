@@ -1,4 +1,4 @@
-"""What `gb-admin check` runs. GitHub runs the same command, so both give the same answer."""
+"""What `./gb check` runs. GitHub runs the same command, so both give the same answer."""
 
 import json
 import os
@@ -14,7 +14,7 @@ from gb_admin.environments import Config, parts_in
 from gb_admin.repo import FOLDERS, GUIDES, ROOT
 
 TITLE = 72
-ANSWERS = ("Docs", "AGENTS.md", "Glossary")
+ANSWERS = ("Docs", "AGENTS.md", "Glossary", "Review")
 CREDIT = re.compile(
     r"co-authored-by:.*(claude|anthropic|codex|openai|copilot|cursor|gemini)|generated (with|by) "
     r"\W*(claude|codex|copilot|cursor|gemini)",
@@ -42,7 +42,7 @@ def guides(commands: dict[str, set[str]], root: Path = ROOT) -> list[str]:
         blocks = re.findall(r"```bash\n(.*?)```", text, re.S)
         code = re.findall(r"`([^`\n]+)`", text) + "\n".join(blocks).split("\n")
         for line in code:
-            used = re.match(r"(?:just|(?:\./)?gb-admin) ([a-z-]+)([^#]*)", line.strip())
+            used = re.match(r"(?:\./)?gb(?:-admin)? ([a-z-]+)([^#]*)", line.strip())
             if used and used[1] not in commands:
                 problems.append(f"{name} uses the command {used[1]}, which doesn't exist")
             elif used:

@@ -1,4 +1,4 @@
 #!/bin/sh
-# The rules are in lefthook.yml.
+# The rules are in lefthook.yml. Without --force they are skipped when the files were pushed before.
 cd "$(git rev-parse --show-toplevel)"
-exec uv run --quiet --project cli --locked lefthook run pre-push "$@"
+exec uv run --quiet --project cli --locked lefthook run pre-push --force "$@"
