@@ -1,1 +1,0 @@
-- Run every command with `./gb`, which replaces `just`

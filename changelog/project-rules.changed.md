@@ -1,1 +1,0 @@
-- List a setting that several parts read only once
