@@ -86,16 +86,15 @@ do without it.
 **Ask before anything that's hard to undo:** deleting or rewriting stored data, or a protocol change that
 isn't an optional addition.
 
+**Ask before loading the user's machine,** such as with busy loops, stress tests or a suite run over and over.
+They are working on it too. Say why it's needed, how much it will use and for how long. Give anything you start
+its own time limit, and check that it's gone before you finish.
+
 Say in the commit message that the user agreed. When you review and can't see that they did, report it.
 
 ## Finishing well
 
 **Fix the cause.** Skipping a test, hiding an error or adding a fallback leaves the problem in place.
-
-**Go easy on the user's machine.** They are working on it too. Never load it on purpose, such as with busy loops
-or by running a suite over and over to catch a flaky test. Reason about it instead, or write a load test, which
-belongs in `tests/` and runs only when the user asks. Anything you start in the background has its own time limit,
-and is gone before you finish.
 
 **Replacing something includes deleting the old version,** with its settings, tests and docs.
 
