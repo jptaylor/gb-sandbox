@@ -50,8 +50,8 @@ copying it: to `agents/shared` for agents, `packages/sdk` for Python that talks 
 
 - Look for: a function that does the same job as another under a different name.
 
-**Game state changes only through commands, the heartbeat, and lost connections or task leases.** Operators use commands
-too: `gb call`, not the database.
+**Game state changes only through commands, the heartbeat, lost connections and expired task leases.** Operators use
+commands too: `gb call`, not the database.
 
 **Only the heartbeat moves game time.** It belongs to the world server. Anything that takes time saves when it is due,
 in game time, with the thing it belongs to. The heartbeat acts on it, then everyone who may know is told. The current

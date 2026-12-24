@@ -171,5 +171,6 @@ ship runs out. [Tasks](/agents/tasks) has the limits.
 
 ## TODO
 
+- How the browser first reaches the voice agent on `local`.
 - The dashed lines above.
 - What runs inside the world server and the API, once each is built.
