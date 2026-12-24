@@ -5,16 +5,20 @@ from collections.abc import Hashable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
+from gb.databases import DATABASES, SETTINGS
+from gb.databases.base import Database
 from gb.hosts import HOSTS
 
 ROOT = Path(__file__).resolve().parents[3]
 FILE = ROOT / "deploy" / "environments.yaml"
 
-AGENTS = ("voice", "text", "task")
+AGENTS = ("voice", "text")
 PARTS = ("world", "api", *AGENTS)  # also the order they deploy in
+OWN = "gb"  # reads a secret itself, and never passes it to a part
 RESERVED = ("defaults", "secrets")
 PART_KEYS = ("host", "address", "url", "version", "settings")
 
@@ -51,6 +55,8 @@ class Environment:
     name: str
     protected: bool
     parts: Mapping[str, Part]
+    database: str | None = None  # which spec, for the parts that have one
+    from_source: str = ""  # the part running outside Docker, if any
 
     def pick(self, names: Iterable[str]) -> list[Part]:
         """The named parts in deploy order, or all of them when none are named."""
@@ -69,8 +75,9 @@ class Environment:
 @dataclass(frozen=True)
 class Secret:
     name: str
-    parts: tuple[str, ...]
+    readers: tuple[str, ...]  # parts, or OWN
     generated: bool
+    only: tuple[str, ...] = ()  # the environments that need it, or none for all of them
 
 
 class _Loader(yaml.SafeLoader):
@@ -91,8 +98,8 @@ class _Loader(yaml.SafeLoader):
 
 
 def parts_in(group: object) -> tuple[str, ...]:
-    """The parts a group of defaults is for: one, several with commas, or every agent."""
-    return AGENTS if group == "agents" else tuple(n.strip() for n in str(group).split(","))
+    """The parts a group of defaults is for: one, or several with commas."""
+    return tuple(name.strip() for name in str(group).split(","))
 
 
 def closest(name: object, options: Iterable[str]) -> str:
@@ -145,17 +152,36 @@ class Config:
             if kind not in ("generated", "provided"):
                 problems.append(f'secrets: "{kind}" should be "generated" or "provided"')
                 continue
-            for name, parts in _table(group, f"secrets.{kind}", problems).items():
+            for name, value in _table(group, f"secrets.{kind}", problems).items():
                 if name in result:
                     problems.append(f"secrets: {name} is both generated and provided")
-                if not isinstance(parts, list) or not parts:
+                limited = isinstance(value, dict)
+                readers = value.get("readers") if limited else value
+                only = value.get("only") if limited else []
+                if not isinstance(readers, list) or not readers:
                     problems.append(f"secrets: {name} needs a list of the parts that use it")
                     continue
-                for part in parts:
-                    if part not in PARTS:
-                        problems.append(f'secrets: {name} lists "{part}", which isn\'t a part')
-                result[name] = Secret(name, tuple(map(str, parts)), kind == "generated")
+                if not isinstance(only, list) or (limited and (not only or len(value) != 2)):
+                    problems.append(f"secrets: {name} should have readers and only, both lists")
+                    continue
+                for reader in readers:
+                    if reader not in (*PARTS, OWN):
+                        problems.append(f'secrets: {name} lists "{reader}", which isn\'t a part')
+                if OWN in readers and len(readers) > 1:
+                    problems.append(f"secrets: {name} is read by {OWN}, so no part can have it")
+                for env in only:
+                    if env not in self.names:
+                        problems.append(
+                            f'secrets: {name} lists "{env}", which isn\'t an environment'
+                        )
+                result[name] = Secret(
+                    name, tuple(map(str, readers)), kind == "generated", tuple(map(str, only))
+                )
         return result
+
+    def secrets_for(self, env: str) -> dict[str, Secret]:
+        """The secrets one environment needs."""
+        return {s.name: s for s in self.secrets.values() if not s.only or env in s.only}
 
     def _defaults(self, problems: list[str]) -> dict[str, dict[str, Scalar]]:
         """Settings per part. A group can name several, such as `voice, text`."""
@@ -178,7 +204,8 @@ class Config:
                         result[part][name] = value
         return result
 
-    def environment(self, name: str) -> Environment:
+    def environment(self, name: str, from_source: str = "") -> Environment:
+        """One environment. `from_source` names a part that runs outside Docker on this machine."""
         if name not in self.names:
             raise ConfigError(
                 f'There is no environment called "{name}".{closest(name, self.names)}',
@@ -187,7 +214,7 @@ class Config:
         problems: list[str] = []
         raw = _table(self.data[name], name, problems)
         for key in raw:
-            if key not in ("host", "protected", "settings", *PARTS):
+            if key not in ("host", "database", "protected", "settings", *PARTS):
                 problems.append(f'"{key}" isn\'t a part or an option.{closest(key, PARTS)}')
         protected = raw.get("protected", False)
         if not isinstance(protected, bool):
@@ -206,10 +233,21 @@ class Config:
             parts[part] = self._part(name, part, str(host), section, shared, problems)
         if not parts and not problems:
             problems.append("no part has a host, so nothing would run")
+        database = raw.get("database")
+        if database is not None and str(database) not in DATABASES:
+            problems.append(
+                f'there is no database called "{database}".{closest(database, DATABASES)}'
+            )
+        elif database is None and (stored := [part for part in parts if part in SETTINGS]):
+            problems.append(f"say which database {' and '.join(stored)} use, such as docker")
+        elif database is not None:
+            self._check_database(name, DATABASES[database], parts, problems)
         self._check_reachable(parts, problems)
         if problems:
             raise ConfigError(f"{name} has problems in deploy/environments.yaml.", problems)
-        return Environment(name, protected, self._with_addresses(parts))
+        return Environment(
+            name, protected, _with_addresses(parts, from_source), database, from_source
+        )
 
     def _part(
         self,
@@ -231,10 +269,14 @@ class Config:
             for key in HOSTS[host].needs:
                 if section.get(key) is None:
                     problems.append(f"{part}: {host} needs {key}")
+            if section.get("url") is None:
+                problems.append(f"{part}: needs a url, because other parts connect to it")
         for key in ("address", "url", "version"):
             if key in section and not isinstance(section[key], str):
                 # YAML reads an unquoted 0.10 as the number 0.1.
                 problems.append(f"{part}: {key} should be text, so put it in quotes")
+            elif key == "url" and key in section and not _is_url(section[key]):
+                problems.append(f"{part}: url should look like https://example.com")
 
         settings = {key: Value(value, "default") for key, value in self.defaults[part].items()}
         settings |= {k: Value(v, env) for k, v in shared.items() if k in settings}
@@ -248,7 +290,7 @@ class Config:
             name=part,
             host=host,
             settings=settings,
-            secrets=tuple(s.name for s in self.secrets.values() if part in s.parts),
+            secrets=tuple(s.name for s in self.secrets_for(env).values() if part in s.readers),
             address=section.get("address"),
             url=section.get("url"),
             version=section.get("version"),
@@ -274,6 +316,17 @@ class Config:
             elif problem := self._setting_problem(env, (users or PARTS)[0], key, value):
                 problems.append(f"settings: {problem}")
 
+    def _check_database(
+        self, env: str, spec: Database, parts: dict[str, Part], problems: list[str]
+    ) -> None:
+        for secret in spec.needs:
+            if secret not in self.secrets_for(env):
+                problems.append(f"the {spec.name} database needs {secret}, so list {env} for it")
+        stored = [p for p in parts.values() if p.name in SETTINGS and p.host in HOSTS]
+        away = [p.name for p in stored if p.host != "docker"]
+        if spec.only_here and away:
+            problems.append(f"{' and '.join(away)} can't reach the {spec.name} database from there")
+
     @staticmethod
     def _check_reachable(parts: dict[str, Part], problems: list[str]) -> None:
         world = parts.get("world")
@@ -284,19 +337,59 @@ class Config:
                 "connect to it over the internet"
             )
 
-    @staticmethod
-    def _with_addresses(parts: dict[str, Part]) -> dict[str, Part]:
-        """Give each part the addresses it needs, so nobody has to type them twice."""
-        extra: dict[str, dict[str, Value]] = {}
-        if (world := parts.get("world")) and world.url:
-            for agent in AGENTS:
-                extra[agent] = {"GB_WORLD_URL": Value(world.url, "world.url")}
-        if (api := parts.get("api")) and api.url:
-            extra["api"] = {"API_ORIGIN": Value(api.url, "api.url")}
-        return {
-            name: replace(part, settings={**extra.get(name, {}), **part.settings})
-            for name, part in parts.items()
-        }
+
+# Who is given each part's address, and under what name.
+ADDRESSES = {
+    "world": {"api": "GB_WORLD_URL", "voice": "GB_WORLD_URL", "text": "GB_WORLD_URL"},
+    "api": {"world": "GB_API_URL"},
+    "voice": {"api": "API_VOICE_URL"},
+    "text": {"api": "API_TEXT_URL"},
+}
+ORIGIN = "GB_API_ORIGIN"  # the address players see, so it never becomes a container name
+MAIL, MAIL_CONTAINER = "API_SMTP_HOST", "mailpit"
+
+
+def _with_addresses(parts: dict[str, Part], from_source: str) -> dict[str, Part]:
+    """Give each part the addresses it needs, so nobody has to type them twice."""
+    extra: dict[str, dict[str, Value]] = {name: {} for name in parts}
+    for target, readers in ADDRESSES.items():
+        if target not in parts:
+            continue
+        for reader, setting in readers.items():
+            if reader in parts:
+                url = _reach(parts[target], parts[reader], from_source)
+                extra[reader][setting] = Value(url, f"{target}.url")
+    if "api" in parts:
+        for reader in ("world", "api"):
+            if reader in parts:
+                extra[reader][ORIGIN] = Value(str(parts["api"].url), "api.url")
+    result = {n: replace(p, settings={**extra[n], **p.settings}) for n, p in parts.items()}
+    if from_source == "api" and "api" in result:
+        api = result["api"]
+        if MAIL in api.settings and api.settings[MAIL].value == MAIL_CONTAINER:
+            mail = Value("localhost", api.settings[MAIL].source)
+            result["api"] = replace(api, settings={**api.settings, MAIL: mail})
+    return result
+
+
+def _reach(target: Part, reader: Part, from_source: str) -> str:
+    """Containers on this machine find each other by name. Everything else uses the url."""
+    url = str(target.url)
+    if not target.host == reader.host == "docker" or from_source == reader.name:
+        return url
+    # A container reaches a part that runs outside Docker through the machine itself.
+    name = "host.docker.internal" if from_source == target.name else target.name
+    parsed = urlsplit(url)
+    return parsed._replace(netloc=f"{name}:{parsed.port}" if parsed.port else name).geturl()
+
+
+def _is_url(text: str) -> bool:
+    try:
+        url = urlsplit(text)
+        _ = url.port  # refuses a port that isn't a number
+    except ValueError:
+        return False
+    return url.scheme in ("http", "https", "ws", "wss") and bool(url.hostname)
 
 
 def _same_kind(default: Scalar, value: object) -> bool:

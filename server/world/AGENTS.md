@@ -1,5 +1,8 @@
 # World server
 
-The game itself. It owns the rules and the live world, and it is the only place game rules live. Runs as one long-lived process with its own database.
+Owns the rules and the live world. Game rules live nowhere else. One long-lived process with its own database.
+
+- Ends a task when its lease runs out, which covers an agent that crashed.
+- Lists and creates characters for the API, whose service token allows nothing else.
 
 **Stub.** Nothing is built here yet.

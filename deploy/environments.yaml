@@ -13,40 +13,52 @@ defaults:
     GB_RATE_LIMIT: 40/20
     GB_RESUME_GRACE_MS: 60000
   world, api: # both read these
+    GB_ENV: production # development allows world resets, and migrates at startup
     GB_LOCAL_ADMIN_SESSIONS: false
   api:
     API_REQUIRE_TLS: true
-  agents: # the same as "voice, text, task"
+    API_SMTP_HOST: smtp.example.com
+    API_SMTP_PORT: 587
+    API_SMTP_USER: gradient-bang
+    API_EMAIL_FROM: noreply@example.com
+  voice, text:
     GB_WORLD_CALL_CAP_SECS: 6.0
     GB_WORLD_LINK_WAIT_SECS: 2.0
-  voice, text:
     GB_TASK_MAX_CORP_RUNS: 3
+    GB_TASK_MAX_SECS: 2700
+    GB_TASK_MAX_STEPS: 60
+    # For tasks that could carry on without the player. Not built, so they stop with the active session
+    # whichever way this is set.
+    GB_TASKS_OUTLIVE_SESSION: false
   voice:
     VOICE_LLM_SERVICE_TIER: priority
-  task:
-    TASK_MAX_SECS: 2700
-    TASK_MAX_STEPS: 60
 
-# Each secret, and the parts that need it.
+# Each secret, and who reads it. `only` names the environments that need it.
 secrets:
   generated: # `setup` creates these
-    WORLD_PASSWORD: [world]
-    AUTH_PASSWORD: [api]
+    # `gb` turns these into the one address each part gets. Only it ever sees the migrating logins.
+    GB_DB_WORLD_PASSWORD: [gb]
+    GB_DB_WORLD_MIGRATE_PASSWORD: [gb]
+    GB_DB_API_PASSWORD: [gb]
+    GB_DB_API_MIGRATE_PASSWORD: [gb]
     BETTER_AUTH_SECRET: [api]
     GB_INTROSPECTION_SECRET: [world, api]
-    GB_GRANT_SECRET: [world]
+    GB_API_TOKEN: [world, api] # lets the API list and create characters, and nothing else
     GB_GATEWAY_TOKEN: [world, voice, text]
-    GB_TASK_TOKEN: [world, task]
-    TASK_LAUNCHER_SECRET: [voice, text, task]
   provided: # you get these from the provider
-    OPENAI_API_KEY: [voice, text, task]
+    OPENAI_API_KEY: [voice, text]
     DEEPGRAM_API_KEY: [voice]
+    PIPECAT_CLOUD_API_KEY: { readers: [api], only: [dev, prod] } # starts the voice agent there
+    API_SMTP_PASSWORD: { readers: [api], only: [dev, prod] }
+    GB_DB_OWNER_URL: { readers: [gb], only: [dev, prod] } # creates the databases and logins
 
 # ---------------------------------------------------------------- environments
 
 local:
   host: docker # everything, on this machine, built from this checkout
+  database: docker
   settings: # for every part that reads them
+    GB_ENV: development
     GB_LOCAL_ADMIN_SESSIONS: true
   world:
     url: ws://localhost:7400
@@ -54,8 +66,16 @@ local:
     url: http://localhost:3000
     settings:
       API_REQUIRE_TLS: false
+      API_SMTP_HOST: mailpit # a container that catches email, and needs no sign-in
+      API_SMTP_PORT: 1025
+      API_SMTP_USER: ""
+  voice:
+    url: http://localhost:7860
+  text:
+    url: http://localhost:7861
 
 dev:
+  database: neon
   world:
     host: ssh
     address: ops@dev.example.com
@@ -68,19 +88,14 @@ dev:
     version: 1.0.0
   voice:
     host: pipecat-cloud
+    url: https://api.pipecat.daily.co/v1/public/gb-voice-dev/start
     version: 1.0.0
     settings:
       GB_TASK_MAX_CORP_RUNS: 5
-  text:
-    host: ssh
-    address: ops@dev.example.com
-    version: 1.0.0
-  task:
-    host: vercel
-    version: 1.0.0
 
 prod:
   protected: true # changes need the name typed out
+  database: neon
   world:
     host: ssh
     address: ops@prod.example.com
@@ -95,7 +110,5 @@ prod:
     version: 1.0.0
   voice:
     host: pipecat-cloud
-    version: 1.0.0
-  task:
-    host: vercel
+    url: https://api.pipecat.daily.co/v1/public/gb-voice/start
     version: 1.0.0

@@ -1,0 +1,28 @@
+"""Neon. docs/databases.md says how to set it up, and how to move off it."""
+
+from collections.abc import Mapping
+from urllib.parse import urlsplit
+
+from gb.databases.base import Database
+
+OWNER = "GB_DB_OWNER_URL"
+
+
+def address(database: str, login: str, password: str, own: Mapping[str, str], inside: bool) -> str:
+    """The owner's address, with another login and database."""
+    owner = urlsplit(own[OWNER])
+    if owner.scheme not in ("postgres", "postgresql") or not owner.hostname:
+        raise ValueError
+    place = f"{owner.hostname}:{owner.port or 5432}"
+    return owner._replace(netloc=f"{login}:{password}@{place}", path=f"/{database}").geturl()
+
+
+SPEC = Database(
+    name="neon",
+    address=address,
+    check=["connect to Neon as the owner"],
+    create=["create any missing databases and logins in Neon, as the owner"],
+    backup=["save both databases to a file with pg_dump, as the owner"],
+    restore=["as the owner, load both databases with pg_restore from"],
+    needs=(OWNER,),
+)

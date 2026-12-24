@@ -30,7 +30,7 @@ merge, and a release isn't a request to deploy.
 2. **Branch.** Stay on the current branch if it is for this work and hasn't merged. Otherwise
    `git switch --no-track --create <two-or-three-words> origin/main`. Unrelated work gets its own branch.
 3. **Guides.** For every folder in the diff, reread its `AGENTS.md` if it has one, the root
-   `AGENTS.md`, `GLOSSARY.md` and the pages in `docs` that cover it. Search the code for help text and
+   `AGENTS.md` and the pages in `docs` that cover it. Search `GLOSSARY.md` for the words you used. Search the code for help text and
    comments that say the same things. Fix whatever the change made untrue, and add any new project word
    to the glossary. Every folder in the diff is accounted for. If the work has a plan in `plans/`, tick
    off what this finishes. If the change breaks a rule that a guide states, ask the user which should
@@ -61,15 +61,17 @@ tests and loosened rules are never the fix.
 ## Merge
 
 Merge only a pull request that is open, green, aimed at `main` and free of conflicts, and only while the
-last run on `main` passed: `gh run list --branch main --limit 1`. This project's settings stop agents from
-merging, so give the user the link and ask them to press **Merge pull request**. Then watch the full run on
-`main`.
+last run on `main` passed: `gh run list --branch main --limit 1`. Merge only when the user asks, with
+`gh pr merge <number> --merge --match-head-commit <commit>`. They approve the prompt. Then watch the full run
+on `main`.
 
 If that run fails, fixing `main` comes before anything else. Fix it on a new branch, which is then the only
 pull request that may merge.
 
 If the pull request conflicts, merge `origin/main` into the branch, resolve it by what both changes
 meant, and check again.
+
+The lock on `main` is `.github/ruleset.json`. After changing it, apply it with `gh api`.
 
 ## Stack
 
