@@ -13,13 +13,15 @@ def start_docs() -> str:
     """Start the docs, wait until they answer, and return their address."""
     # On Linux, Docker would create this folder as root, and `pnpm install` would then fail there.
     (ROOT / "docs" / "node_modules").mkdir(exist_ok=True)
-    _compose("up", "--build", "--detach", "--wait", DOCS)
+    # A container left by a failed start can come back without its port, so always make a new one.
+    _compose("up", "--build", "--force-recreate", "--detach", "--wait", DOCS)
     [service] = json.loads(f"[{_compose('ps', DOCS, '--format', 'json', quiet=True)}]")
     return f"http://localhost:{service['Publishers'][0]['PublishedPort']}"
 
 
-def stop_docs() -> None:
-    _compose("rm", "--stop", "--force", DOCS)
+def stop() -> None:
+    """Stop everything in the file. Volumes are kept."""
+    _compose("down")
 
 
 def _compose(*args: str, quiet: bool = False) -> str:
@@ -33,7 +35,10 @@ def _compose(*args: str, quiet: bool = False) -> str:
             hint="See https://docs.docker.com/get-docker/",
         ) from None
     if done.returncode:
+        logs = f"docker compose --file {FILE.relative_to(ROOT)} logs"
         raise ConfigError(
-            "Docker couldn't do that. Its message is above.", hint="Check that Docker is running."
+            "Docker couldn't do that. Its message is above.",
+            hint="Check that Docker is running and that nothing else uses the port.\n"
+            f"If a container started and then stopped, see why with: {logs}",
         )
     return done.stdout or ""

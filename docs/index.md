@@ -18,7 +18,7 @@ uv tool install --editable ./cli
 ```
 
 The last line adds `gb`, the command that runs everything. If your terminal can't find it, run
-`uv tool update-shell` and open a new one.
+`uv tool update-shell` and open a new one. If `gb` already means something else in your shell, use `uv run gb`.
 
 ## Read the docs
 

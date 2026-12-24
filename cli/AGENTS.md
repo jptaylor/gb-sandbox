@@ -1,7 +1,7 @@
 # `gb`
 
-Sets up, checks, deploys and operates an environment. Only that: tools for changing the code are standard ones,
-set up at the root. `gb <command> --help` explains each command.
+Sets up, checks, deploys and operates an environment, and serves the docs. Only that: tools for changing
+the code are standard ones, set up at the root. `gb <command> --help` explains each command.
 
 **Working today:** `setup`, `env`, `config`, `check`, `up docs`, and `down` for the docs. The
 rest print what they would do.

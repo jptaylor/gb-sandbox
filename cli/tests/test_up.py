@@ -1,9 +1,12 @@
 """Starting and stopping what runs on this machine, without Docker."""
 
+import subprocess
+
 import pytest
 from typer.testing import CliRunner
 
 from gb import compose, env_files
+from gb.environments import ConfigError
 from gb.main import app
 
 
@@ -41,3 +44,11 @@ def test_naming_a_part_leaves_the_docs_alone(
 def test_down_keeps_data(docker: list[tuple[str, ...]]) -> None:
     assert CliRunner().invoke(app, ["down"]).exit_code == 0
     assert not any("volume" in word or word == "-v" for call in docker for word in call)
+
+
+@pytest.mark.parametrize("command", [["up", "docs"], ["down"]])
+def test_a_docker_failure_is_reported(command: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    failed = subprocess.CompletedProcess([], returncode=1)
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: failed)
+    with pytest.raises(ConfigError, match="Docker couldn't do that"):
+        CliRunner().invoke(app, command, catch_exceptions=False)

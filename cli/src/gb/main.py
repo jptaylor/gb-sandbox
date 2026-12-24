@@ -1,6 +1,7 @@
 """gb: set up, deploy and run Gradient Bang.
 
-It is for running the game. Tools for changing the code are set up in the root pyproject.toml.
+It is for running the game and its docs. Tools for changing the code are set up in the root
+pyproject.toml.
 
 Choosing and checking an environment work, and so do the docs. Running, deploying and operating the
 game are stubs that say what they would do.
@@ -145,7 +146,7 @@ def down() -> None:
     env = Config().environment("local")
     heading(env, "down")
     would(["stop every container", "keep the database"])
-    compose.stop_docs()
+    compose.stop()
     out.print("  the docs are stopped")
     stub("the game")
 
