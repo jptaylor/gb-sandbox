@@ -100,6 +100,8 @@ def test_only_a_finished_review_counts() -> None:
         return json.dumps({"result": result})
 
     assert reviews.read(output(reply(True, found))) == [reviews.Finding(**found)]
+    loose = {**found, "line": None, "severity": "high"}
+    assert reviews.read(output(reply(True, loose)))[0].where == "a.py"
     assert reviews.read(output(f"```json\n{reply(True)}\n```")) == []
     unclear = ("", "[]", output(None), output("Not logged in"), output("No problems found."))
     wrong = (reply(False), reply(True, "looks fine"), reply(True, {**found, "blocks": None}))

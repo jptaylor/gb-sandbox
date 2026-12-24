@@ -16,6 +16,10 @@ DEPTH = "high"
 MINUTES = 15
 OLDEST = (2, 1, 333)  # the first Claude Code whose reviews follow REVIEW.md
 
+# It only reads, and never secrets. `git diff` could otherwise write a file or print any file here.
+FORBIDDEN = ("Edit", "Write", "NotebookEdit", "Read(**/.env*)", "Bash(*.env*)")
+FORBIDDEN += ("Bash(*--no-index*)", "Bash(*--output*)")
+
 # Claude's own --json-schema option makes the review stop before it reports, so this asks in words.
 PROMPT = """Run the code-review skill with these arguments: DEPTH START..END
 
@@ -23,6 +27,7 @@ Then reply with every finding it gave, as JSON and nothing else:
 {"finished": true, "findings": [{"file": "a/b.py", "line": 12, "problem": "...", "blocks": true}]}
 
 - finished: false if the review didn't run to its end.
+- line: null if it has none.
 - problem: what goes wrong, when, and the fix, in a few plain sentences. Name any broken rule.
 - blocks: false only if the review calls it a nit or pre-existing."""
 
@@ -52,7 +57,7 @@ def ask(start: str, end: str) -> list[Finding]:
     )
     command = ["claude", "-p", prompt, "--output-format", "json"]
     command += ["--permission-mode", "dontAsk", "--allowedTools", look]
-    command += ["--disallowedTools", "Edit Write NotebookEdit Read(**/.env*)"]
+    command += ["--disallowedTools", *FORBIDDEN]
     # Everyone gets the same reviewer, whatever they have added to their own Claude. So the sign-in
     # comes from `claude auth login` or the environment, not from someone's own settings file.
     command += ["--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
@@ -89,7 +94,7 @@ def read(output: str, errors: str = "") -> list[Finding]:
 
 
 def _finding(found: dict[str, Any]) -> Finding:
-    finding = Finding(**found)
+    finding = Finding(found["file"], found.get("line"), found["problem"], found["blocks"])
     if not (type(finding.blocks) is bool and finding.file and type(finding.problem) is str):
         raise ValueError
     return finding
@@ -114,10 +119,9 @@ def waiting(commit: str, root: Path = ROOT) -> str | None:
         raise ConfigError(f"There is no {MAIN} to compare with.", hint="Run: git fetch origin main")
     try:
         base = run("git", "merge-base", MAIN, commit, cwd=root)
-    except ConfigError:
-        raise ConfigError(
-            f"This shares no history with {MAIN}, so there is no change to review."
-        ) from None
+    except ConfigError as error:
+        title = f"This shares no history with {MAIN}, so there is no change to review."
+        raise ConfigError(title, error.problems) from None
     history = ["git", "log", "--first-parent", "--format=%H %T %P", f"{base}..{commit}"]
     for line in run(*history, cwd=root).splitlines():
         sha, tree, *parents = line.split()
