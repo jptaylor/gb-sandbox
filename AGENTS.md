@@ -37,7 +37,7 @@ Skills are in `.agents/skills/`.
    change character, the player starts another.
 
 The **world server** checks each command and saves the result before it tells anyone. Operators use `gb`,
-which has its own private connection to it.
+which reaches it over SSH.
 
 The world server's **heartbeat** is the master clock for the whole game. Everything in the game that takes time runs
 on it, such as jumps, combat rounds and salvage. When something is due, the world server does it and tells whoever

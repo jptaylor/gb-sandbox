@@ -15,7 +15,7 @@ flowchart TB
   api["<b>API</b><br>sign-in and characters"]
   agent["<b>Agent</b><br>voice or text, with its tasks"]
   world["<b>World server</b><br>the rules and the live world"]
-  gb["<b>gb</b><br>for operators"]
+  admin["<b>Admin</b><br>CLI"]
   apidb[("API database")]
   worlddb[("World database")]
 
@@ -24,7 +24,7 @@ flowchart TB
   client <-- "3. talk or type" --> agent
   agent <-- "4. commands and updates" --> world
   api <-- "characters, token checks" --> world
-  gb -- "private connection" --> world
+  admin -- "SSH" --> world
   api --- apidb
   world --- worlddb
 ```
@@ -48,7 +48,7 @@ flowchart TB
   api["<b>API</b>"]
   agent["<b>Agent</b><br>voice or text"]
   world["<b>World server</b>"]
-  gb["<b>gb</b>"]
+  admin["<b>Admin</b><br>CLI"]
   ai["OpenAI, Deepgram"]
   apidb[("API database")]
   worlddb[("World database")]
@@ -61,7 +61,7 @@ flowchart TB
   agent -. "TODO" .-> ai
   api -- "WebSocket" --> world
   world -- "HTTPS" --> api
-  gb -. "TODO" .-> world
+  admin -- "SSH" --> world
   api -- "Postgres" --> apidb
   world -- "Postgres" --> worlddb
 ```
