@@ -1,6 +1,6 @@
 # Text agent
 
-The agent behind the terminal client. The player types, and it types back. It runs only on `local`.
+The agent for playing by typing. The player types, and it types back. It runs only on `local`.
 
 > [!WARNING] Not built yet
 > This is the agreed design. The code has only placeholder [tools](/agents/tools).

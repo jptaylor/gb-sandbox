@@ -1,6 +1,6 @@
 # Voice agent
 
-The agent a player talks to in the web client. It listens, decides what to do, and answers out loud.
+The agent a player talks to. It listens, decides what to do, and answers out loud.
 
 > [!WARNING] Not built yet
 > This is the agreed design. The code has only placeholder [tools](/agents/tools).

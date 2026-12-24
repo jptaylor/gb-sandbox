@@ -20,26 +20,24 @@ flowchart LR
   voice["agents/voice"] --> shared["agents/shared"]
   text["agents/text"] --> shared
   shared --> sdk["packages/sdk"]
-  tui["clients/tui"] --> sdk
   cli["cli"] --> sdk
   tests["tests"] --> sdk
   sdk --> protocol["<b>packages/protocol</b>"]
   world["server/world"] --> protocol
   api["server/api"] --> protocol
-  web["clients/web"] --> protocol
 ```
 
 The Python code reaches the protocol through the SDK, and the rest uses it directly.
 
 ### What each one is built with
 
-There are two languages. The servers, the protocol and the web client are planned in TypeScript. The rest is Python,
-3.12 or newer.
+There are two languages. The servers and the protocol are planned in TypeScript. The rest is Python, 3.12 or
+newer.
 
 | Code | Built with | Status |
 |---|---|---|
 | Protocol, world half | TypeScript. [Zod](https://zod.dev) defines the messages, sent as [MessagePack](https://msgpack.org) | Planned |
-| Protocol, client half | [RTVI](https://docs.pipecat.ai/client/rtvi-standard), Pipecat's own messages between a client and an agent | Planned |
+| Protocol, client half | Our own messages, carried inside [RTVI](https://docs.pipecat.ai/client/rtvi-standard), Pipecat's format for talking to an agent | Planned |
 | World server | Postgres | Agreed |
 | | TypeScript on [Node.js](https://nodejs.org), with [ws](https://github.com/websockets/ws) for WebSockets | Planned |
 | Python SDK | Python | Agreed |
@@ -48,10 +46,6 @@ There are two languages. The servers, the protocol and the web client are planne
 | | OpenAI for the model. Voice also uses Deepgram for speech, and Daily or SmallWebRTC for audio | Agreed |
 | API | [Better Auth](https://www.better-auth.com) for sign-in, Postgres | Agreed |
 | | TypeScript on Node.js, with [Hono](https://hono.dev) as the web server | Planned |
-| Web client | TypeScript, [React](https://react.dev), [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com), and [Zustand](https://zustand.docs.pmnd.rs) for state | Planned |
-| | [Pipecat's JavaScript client](https://docs.pipecat.ai/client/js/introduction) to reach the voice agent | Planned |
-| | [Three.js](https://threejs.org), through [React Three Fiber](https://r3f.docs.pmnd.rs), for the starfield | Planned |
-| Terminal client | Python, with [Textual](https://textual.textualize.io) | Planned |
 | `gb` | Python, with [Typer](https://typer.tiangolo.com) and [Rich](https://rich.readthedocs.io), and Docker Compose | In use |
 | Docs | [VitePress](https://vitepress.dev) and [Mermaid](https://mermaid.js.org) | In use |
 
@@ -77,7 +71,7 @@ It has two halves, each with its own version:
 | Half | Between | Carries |
 |---|---|---|
 | World | The world server and everyone who connects to it: agents, the API and `gb` | Commands, queries, and what changed in the world |
-| Client | A client and its agent | What the agent passes on for the client to show. TODO: the messages themselves |
+| Client | A client and its agent | What the agent passes on for the client to show |
 
 > [!NOTE] TODO: the calls around play
 > Signing in, starting an agent and checking a play token are ordinary HTTPS calls to or from the API. Whether the
@@ -106,7 +100,7 @@ story, which is what the agent talks about.
 
 **Who hears what.** Patches and events go out on **topics**, such as one for each sector. Each audience gets only the
 parts of a thing it may see, called a **projection**: a ship's owner sees all of it, and a stranger in the same sector
-sees less. The world server decides this, so a client can't show what its player shouldn't know.
+sees less. The world server decides this, so nobody is told more than they should know.
 
 **Changing it safely.** Parts don't all update at once, so in the world half, the world server accepts the current
 version and the one before.
@@ -122,12 +116,12 @@ What happens in the code when a player says "sell my cargo":
 ```mermaid
 %%{init: {"sequence": {"actorMargin": 12, "width": 118, "mirrorActors": false}}}%%
 sequenceDiagram
-  participant Web as clients/web
+  participant Client
   participant Voice as agents/voice
   participant Shared as agents/shared
   participant SDK as packages/sdk
   participant World as server/world
-  Web->>Voice: Audio
+  Client->>Voice: Audio
   Note over Voice: The model<br>picks a tool
   Voice->>Shared: Trade tool
   Shared->>SDK: Trade
@@ -136,11 +130,11 @@ sequenceDiagram
   World-->>SDK: Result, patches,<br>an event
   SDK-->>Shared: Result
   Shared-->>Voice: Result
-  Voice-->>Web: Audio, and<br>what changed
+  Voice-->>Client: Audio, and<br>what changed
 ```
 
-The middle three run together in one process, the voice agent. Two of its links are shown here: one to the web client,
-and one to the world server. Apart from the audio, everything on those two is a protocol message.
+The middle three run together in one process, the voice agent. Two of its links are shown here: one to the player's
+client, and one to the world server. Apart from the audio, everything on those two is a protocol message.
 
 ### The world server
 
@@ -157,15 +151,13 @@ steps.
 
 ### The Python SDK
 
-`packages/sdk` is how Python code plays the game. Without it, the agents, `gb`, the terminal client and the tests would
-each need their own code to connect.
+`packages/sdk` is how Python code plays the game. Without it, the agents, `gb` and the tests would each need
+their own code to connect.
 
 - **It connects** to the world server, sends commands and queries, and hears what changed.
 - **Part of it is generated** from the protocol, so Python can't disagree with the messages. Nobody edits that part.
 - **It lets code read the game.** A **mirror** is a local copy of what the world server has said, so code can look there
   instead of asking again.
-
-It isn't used by the web client, which isn't Python.
 
 ### The agents
 
@@ -186,11 +178,6 @@ through the SDK, and a few, such as the volume, are the agent's own business. No
 for their characters, then starts an agent with a play token. After that it's out of the way, except to confirm that
 the token is still good.
 
-### The clients
-
-`clients/web` and `clients/tui` show the game and pass on what the player says or types. They talk to the API to sign
-in, and then only to their agent. They hold no rules and no secrets.
-
 ### gb and the settings
 
 `cli` and `deploy` run the game rather than being part of it. `deploy/environments.yaml` says where each part runs and
@@ -200,9 +187,7 @@ See [Environments](/environments).
 ### TODO
 
 - Which parts of the SDK are generated from the protocol, and how.
-- What the terminal client uses the SDK for, since it talks to its agent and not the world server.
-- What happens when a client and its agent have different versions of their half.
-- What's inside the world server, the API and the web client, once each is built.
+- What's inside the world server and the API, once each is built.
 
 ## Guides
 

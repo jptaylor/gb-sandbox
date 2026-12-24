@@ -22,7 +22,6 @@ An environment is one complete copy of the game. There are three.
 |---|---|---|
 | Settings, hosts, addresses and versions | `deploy/environments.yaml` | Yes |
 | Secrets, such as API keys | `deploy/.env.<name>`, such as `deploy/.env.local` | Never |
-| A client's own settings | `.env` in that client's folder | Only its `.env.example` |
 
 Parts never read these files. `gb` works out what each part needs and passes it on as environment variables, including
 the addresses parts reach each other at.

@@ -8,6 +8,7 @@ A VitePress site for people and agents. `gb up docs` serves it at `localhost:518
   no error, so look at the page.
 - `generated/` is written from the code when you commit. Never edit it.
 - Mark what can't be written yet with TODO.
+- Clients are standalone. Show them only as a way in, such as in a diagram, and never document one here.
 - The container sees only this folder and what the pages include. To include something else, mount just that in
   `deploy/compose/local.yaml`, and never a folder that holds secrets.
 - Pages here reload as you edit. After changing something they include from elsewhere, run `gb up docs` again.

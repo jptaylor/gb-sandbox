@@ -36,9 +36,9 @@ flowchart TB
 | **World server** | Runs the game: every rule, price and result. One long-running process | The world, characters and tasks, in its own database |
 | **API** | Everything before play: sign-in, choosing a character, play tokens and starting an agent | Accounts and sign-ins, in its own database |
 | **Voice agent** | Talks with the player, sends commands, and runs tasks | Nothing |
-| **Text agent** | The same by typing, for the terminal client | Nothing |
+| **Text agent** | The same by typing | Nothing |
 
-The clients aren't parts. They show what the agent passes on, and never connect to the world server.
+A client is how a player gets in. It isn't a part, and it never connects to the world server.
 
 ### Why two databases
 
@@ -88,12 +88,12 @@ On `local`, HTTPS is plain HTTP, WebSockets aren't encrypted, and the CLI goes t
 
 ## Real-time transport
 
-The transport carries live audio between the web client and the voice agent. It's WebRTC everywhere, but what provides
+The transport carries live audio between the player and the voice agent. It's WebRTC everywhere, but what provides
 it depends on where the agent runs:
 
 | Where the voice agent runs | Transport | Why |
 |---|---|---|
-| On your machine (`local`) | SmallWebRTC | The browser connects straight to the agent, with no account or outside service |
+| On your machine (`local`) | SmallWebRTC | The client connects straight to the agent, with no account or outside service |
 | Deployed to Pipecat Cloud (`dev` and `prod`) | [Daily](https://www.daily.co) | Its network carries the call, so it holds up better on real players' connections |
 
 Pipecat supports both, so only the transport changes. The rest of the agent is the same.
@@ -136,7 +136,7 @@ sequenceDiagram
 
 This is why nobody ever hears of something that a crash could undo.
 
-- **Clients and agents never work out a price, a limit or the odds.** They ask the world server.
+- **Nothing else works out a price, a limit or the odds.** It asks the world server.
 - **Operators follow the same path.** `gb` sends commands too, and never edits the database.
 
 ## The heartbeat
@@ -189,6 +189,6 @@ ship runs out. [Tasks](/agents/tasks) has the limits.
 
 ## TODO
 
-- How the browser first reaches the voice agent on `local`.
+- How a client first reaches the voice agent on `local`.
 - The dashed lines above.
 - What runs inside the world server and the API, once each is built.
