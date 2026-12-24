@@ -112,6 +112,29 @@ This is why nobody ever hears of something that a crash could undo.
 - **Clients and agents never work out a price, a limit or the odds.** They ask the world server.
 - **Operators follow the same path.** `gb` sends commands too, and never edits the database.
 
+## The heartbeat
+
+The world server keeps the game's only clock, the **heartbeat**. A jump, a combat round and a task's lease all work the
+same way:
+
+1. A command starts something that takes time. The world server saves when it is due, along with the change.
+2. When that moment comes, the heartbeat makes it happen and saves the result.
+3. The world server tells every agent that may know. Nobody has to ask.
+
+This matters more than anything else here, because the first game had no such clock:
+
+| The first game | Now |
+|---|---|
+| A scheduled job called the server every 5 seconds to look for finished combat rounds | A round ends when it is due |
+| Each jump held a request open until the ship arrived | The arrival is saved, and survives a restart |
+| Agents kept asking for new events | Agents are told |
+
+One clock can also be stopped. Freeze the heartbeat and the whole world waits, then carries on from the same moment.
+Each feature that takes time has to work with that, and is tested for it.
+
+> [!NOTE] TODO
+> How it beats, at a fixed rate or by waking for whatever is due next, gets settled when the world server is built.
+
 ## Tasks
 
 A task is a longer job for one ship, such as a trade run. It has its own model, tools and limits, and runs inside

@@ -50,7 +50,18 @@ copying it: to `agents/shared` for agents, `packages/sdk` for Python that talks 
 
 - Look for: a function that does the same job as another under a different name.
 
-**Game state changes only through commands,** for operators too. Use `gb call`, not the database.
+**Game state changes only through commands and the heartbeat.** That goes for operators too: use `gb call`, not the
+database.
+
+**Only the heartbeat moves game time.** It belongs to the world server. Anything that takes time saves when it is due,
+in game time, with the thing it belongs to. The heartbeat acts on it, then everyone who may know is told. Real time is
+only for the outside world, such as sign-ins, lost connections and logs.
+
+- Look for: the system clock, a sleep, a timer or a cron job used for something in the game, a due time kept only in
+  memory, or a loop in any part that asks whether something has happened yet.
+
+**Anything that takes time must survive the heartbeat stopping.** It can freeze for maintenance or a restart, then carry
+on. Say in the feature's plan what that does to it, and test it.
 
 **Voice and text never cater for each other.** `agents/shared` holds only what both use unchanged. If shared
 code starts needing to know which agent it is in, split it completely.

@@ -200,6 +200,8 @@ _Avoid_ are older or looser names for the same thing.
 
 - **Part**: something that deploys on its own: `world`, `api`, `voice` or `text`.
 - **World server**: runs the game and decides everything in it. The `world` part.
+- **Heartbeat**: the world server's clock, and the only one the game has. It makes everything that takes time happen when it's due. Not a check that a connection is alive.
+- **Game time**: the time the heartbeat keeps. It stops when the heartbeat does, unlike real time.
 - **API**: handles accounts, choosing a character, play tokens and starting agents. The `api` part. _Avoid_: web, web service.
 - **Client**: an app a player uses. The **web client** or the **terminal client**. _Avoid_: browser player, terminal player.
 - **Environment**: one complete copy of the game: `local`, `dev` or `prod`.
