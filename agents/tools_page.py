@@ -5,8 +5,8 @@
 A commit that changes an agent runs this for you: see .config/lefthook.yml.
 """
 
-import html
 import inspect
+import re
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -52,22 +52,24 @@ def _section(tool: DirectFunctionWrapper) -> str:
         needed = "No" if default is None else f"No, default `{default!r}`"
         if name in tool.required:
             needed = "Yes"
-        rows.append([f"`{name}`", _type(schema), needed, _plain(schema["description"])])
+        try:
+            kind = _type(schema)
+        except ValueError as error:
+            raise ValueError(f"{tool.name}: {name} {error}") from None
+        rows.append([f"`{name}`", kind, needed, _plain(schema["description"])])
     if not rows:
         return f"{text}\n\nIt takes no arguments."
     return f"{text}\n\n{_table(['Argument', 'Type', 'Required', 'Meaning'], rows)}"
 
 
 def _plain(text: str) -> str:
-    """Keep `<` from being read as HTML. The page itself keeps `{{` from being read as code."""
-    return html.escape(text, quote=False)
+    """Keep `<` from being read as HTML. The page keeps text in backticks, and `{{`, safe itself."""
+    return re.sub(r"(`[^`]*`)|<", lambda found: found[1] or "&lt;", text)
 
 
 def _type(schema: Mapping[str, Any]) -> str:
-    if "properties" in schema:
-        raise ValueError(
-            "The docs can't show an argument with fields of its own yet. Add that here."
-        )
+    if "properties" in schema or schema.get("additionalProperties"):
+        raise ValueError("has fields of its own, which the docs can't show yet. Add that to _type.")
     if "enum" in schema:
         return " or ".join(f"`{value}`" for value in schema["enum"])
     if "anyOf" in schema:  # None only means that it can be left out, which has its own column

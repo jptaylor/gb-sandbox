@@ -8,7 +8,7 @@ export default {
     return files.sort().map((file) => {
       const text = fs.readFileSync(file, "utf-8");
       const description = text.match(/^description: (.*)$/m)[1];
-      const [, does, when] = description.match(/^(.*?\.)(?: (.*))?$/);
+      const [, does, when] = description.match(/^(.*?(?:\.|$))(?: (.*))?$/);
       return {
         name: path.basename(path.dirname(file)),
         does,

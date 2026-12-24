@@ -60,15 +60,15 @@ def test_an_argument_with_fields_is_refused_rather_than_half_shown() -> None:
             deals: What to sell.
         """
 
-    with pytest.raises(ValueError, match="fields of its own"):
+    with pytest.raises(ValueError, match="sell: deals has fields of its own"):
         page({"Voice": [sell]})
 
 
 def test_a_docstring_cannot_add_html() -> None:
     async def jump(params: FunctionCallParams) -> None:
-        """Jump to <sector>."""
+        """Jump to <sector>, or `<any>`."""
 
-    assert "Jump to &lt;sector&gt;." in page({"Voice": [jump]})
+    assert "Jump to &lt;sector>, or `<any>`." in page({"Voice": [jump]})
 
 
 def test_every_agent_tool_can_be_documented() -> None:

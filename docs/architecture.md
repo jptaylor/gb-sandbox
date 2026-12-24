@@ -38,6 +38,39 @@ flowchart TB
 
 The clients aren't parts. They show what the agent passes on, and never connect to the world server.
 
+## What they connect with
+
+The same parts, with the network protocol each connection uses. A dashed line isn't settled yet.
+
+```mermaid
+flowchart TB
+  client["<b>Client</b><br>web or terminal"]
+  api["<b>API</b>"]
+  agent["<b>Agent</b><br>voice or text"]
+  world["<b>World server</b>"]
+  gb["<b>gb</b>"]
+  ai["OpenAI, Deepgram"]
+  apidb[("API database")]
+  worlddb[("World database")]
+
+  client -- "HTTPS" --> api
+  api -- "HTTPS" --> agent
+  client <-. "voice: WebRTC<br>text: TODO" .-> agent
+  agent <-- "WebSocket" --> world
+  agent -. "TODO" .-> ai
+  api -- "WebSocket" --> world
+  world -- "HTTPS" --> api
+  gb -. "TODO" .-> world
+  api -- "Postgres" --> apidb
+  world -- "Postgres" --> worlddb
+```
+
+- **On `local`,** parts reach each other over plain HTTP and unencrypted WebSockets, all on your machine.
+- **Between the API and the world server,** the API connects by WebSocket to list and create characters. The world
+  server calls back over HTTPS to check play tokens.
+- **Email** leaves the API over SMTP.
+- **WebRTC** is the plan for voice, because it carries live audio well. It gets settled when the voice agent is built.
+
 ## From sign-in to sign-off
 
 <!--@include: ../AGENTS.md#how-->
@@ -106,6 +139,6 @@ ship runs out. [Tasks](/agents/tasks) has the limits.
 
 ## TODO
 
-- How a client reaches its agent on `local`.
+- How a client reaches its agent on `local`, and the other dashed lines above.
 - The messages in each half of the protocol, once `packages/protocol` is built.
 - What runs inside the world server and the API, once each is built.
