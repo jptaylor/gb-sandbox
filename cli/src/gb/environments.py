@@ -262,7 +262,9 @@ class Config:
         self._check_reachable(parts, problems)
         if problems:
             raise ConfigError(
-                f"{name} has problems in deploy/environments.yaml.", problems, hint=CORRECT
+                f"{name} has problems in deploy/environments.yaml.",
+                problems,
+                hint=f"{CORRECT} --target {name}",
             )
         return Environment(
             name, protected, _with_addresses(parts, from_source), database, from_source

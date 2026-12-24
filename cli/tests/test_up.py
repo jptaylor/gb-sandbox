@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
-from gb import env_files
+from gb import attached, env_files
 from gb.environments import ConfigError
 from gb.main import app
 
@@ -310,6 +310,16 @@ def test_closing_the_terminal_leaves_no_docker_command_behind(
     assert eventually((docker.home / f"{child}.pid").exists)
     os.close(screen.screen)
     assert eventually(lambda: not docker.still_runs(child))
+
+
+def test_an_unexpected_error_is_shown_and_stops_the_docs(docker: Docker) -> None:
+    def start() -> bool:
+        raise PermissionError("can't write there")
+
+    with pytest.raises(ConfigError) as error:
+        attached.run(["docs"], start)
+    assert "can't write there" in error.value.problems
+    assert eventually(lambda: "stop" in docker.calls)
 
 
 def test_docs_that_outlive_their_logs_are_reported(

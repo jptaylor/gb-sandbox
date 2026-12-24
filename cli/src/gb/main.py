@@ -19,7 +19,7 @@ from rich.table import Table
 from gb import attached, checkout, compose, env_files
 from gb.databases import DATABASES, SETTINGS, migrating
 from gb.databases.base import Database
-from gb.environments import OWN, PARTS, Config, ConfigError, Environment, Part
+from gb.environments import OWN, PARTS, Config, ConfigError, Environment, Part, closest
 from gb.hosts import HOSTS
 from gb.output import (
     Steps,
@@ -96,6 +96,17 @@ def ready(config: Config, env: Environment, names: Iterable[str], own: bool = Fa
     return parts
 
 
+def known(names: Iterable[str]) -> None:
+    """For commands that take the docs as well as the parts."""
+    choices = (*PARTS, compose.DOCS)
+    for name in names:
+        if name not in choices:
+            raise ConfigError(
+                f'There is no part called "{name}".{closest(name, choices)}',
+                hint=f"Choose from {', '.join(choices)}.",
+            )
+
+
 def database(env: Environment) -> Database:
     if not env.database:
         raise ConfigError(
@@ -144,6 +155,7 @@ def up(
 
     Name parts to start only those. Parts that already run are left alone."""
     banner()
+    known(parts or [])
     wanted = parts or [*PARTS, compose.DOCS]
     if game := [part for part in wanted if part != compose.DOCS]:
         _up_game(game if parts else [])
@@ -349,6 +361,7 @@ def logs(
     """Follow the logs, wherever the parts run. Only the docs work today.
 
     Ctrl+C stops looking, and leaves everything running."""
+    known(parts or [])
     env = Config().environment(target)
     wanted = parts or [*env.parts, *([compose.DOCS] if target == "local" else [])]
     heading(env, " ".join(["logs", *(parts or [])]))

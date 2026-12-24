@@ -1,5 +1,6 @@
 """Watching what runs on this machine from a terminal: `gb up --attach` and `gb logs`."""
 
+import errno
 import os
 import re
 import selectors
@@ -37,17 +38,17 @@ class Signals:
 
     def __init__(self) -> None:
         self.presses = 0
-        self.gone = False
+        self.over = False  # nothing is left to interrupt
 
     def interrupt(self, number: int, frame: FrameType | None) -> None:
         self.presses += 1
-        if self.presses <= 2 and not self.gone:
+        if self.presses <= 2 and not self.over:
             raise Interrupted
 
     def hang_up(self, number: int, frame: FrameType | None) -> None:
-        if self.gone:
+        if self.over:
             return
-        self.gone = True
+        self.over = True
         # Printing to a closed terminal fails, and tidying up on the way out prints.
         nowhere = os.open(os.devnull, os.O_WRONLY)
         os.dup2(nowhere, sys.stdout.fileno())
@@ -56,15 +57,15 @@ class Signals:
 
     @contextmanager
     def caught(self) -> Iterator[None]:
-        handlers = {
-            signal.SIGINT: self.interrupt,
-            signal.SIGTERM: self.interrupt,
-            signal.SIGHUP: self.hang_up,
-        }
+        handlers = {signal.SIGINT: self.interrupt, signal.SIGTERM: self.interrupt}
+        if signal.getsignal(signal.SIGHUP) is not signal.SIG_IGN:  # as `nohup` leaves it
+            handlers[signal.SIGHUP] = self.hang_up
         before = {number: signal.signal(number, handler) for number, handler in handlers.items()}
         try:
             yield
         finally:
+            if self.presses:  # one press too many shouldn't spoil a clean end
+                before |= {signal.SIGINT: signal.SIG_IGN, signal.SIGTERM: signal.SIG_IGN}
             for number, handler in before.items():
                 signal.signal(number, handler)
 
@@ -75,16 +76,27 @@ def run(services: Sequence[str], start: Callable[[], bool]) -> None:
     signals = Signals()
     with signals.caught():
         try:
-            try:
-                _stay(services, start())
-            except Interrupted:
-                _stop(services, at_once=signals.presses > 1)
-        except Interrupted:
-            compose.kill(services)
-            mark("done", "Stopped at once")
-        except (HungUp, OSError, SystemExit):  # nobody can see this any more
+            _attend(services, start, signals)
+        except (HungUp, SystemExit, OSError) as error:  # Rich exits when its output is cut off
+            signals.over = True
             compose.stop_later(services)
+            if isinstance(error, OSError) and error.errno != errno.EIO:  # EIO: no terminal
+                raise ConfigError(
+                    "gb had to stop.", [str(error)], hint="Fix that, then run this again."
+                ) from None
             raise SystemExit(1) from None
+
+
+def _attend(services: Sequence[str], start: Callable[[], bool], signals: Signals) -> None:
+    try:
+        try:
+            _stay(services, start())
+        except Interrupted:
+            _stop(services, at_once=signals.presses > 1)
+        signals.over = True
+    except Interrupted:
+        compose.kill(services)
+        mark("done", "Stopped at once")
 
 
 def _stay(services: Sequence[str], joined: bool) -> None:

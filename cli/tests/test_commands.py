@@ -65,6 +65,13 @@ def test_a_protected_environment_never_waits_for_an_answer_nobody_can_give() -> 
     assert "--confirm prod" in error.value.hint
 
 
+@pytest.mark.parametrize("command", ["up", "logs"])
+def test_a_mistyped_part_gets_the_whole_list(command: str) -> None:
+    with pytest.raises(ConfigError) as error:
+        CliRunner().invoke(app, [command, "dosc"], catch_exceptions=False)
+    assert "docs" in error.value.hint
+
+
 def test_env_lists_every_environment() -> None:
     result = CliRunner().invoke(app, ["env"])
     assert result.exit_code == 0
