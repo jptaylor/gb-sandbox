@@ -20,6 +20,7 @@ It plays one character for the whole active session, so it has no tools to creat
 | Framework | [Pipecat](https://docs.pipecat.ai) |
 | Language model | OpenAI |
 | Speech | Deepgram |
+| Transport | SmallWebRTC on `local`, and Daily when deployed. See [Real-time transport](/architecture#real-time-transport) |
 | Where | Docker on `local`, and Pipecat Cloud on `dev` and `prod`, which starts one agent for each session |
 | Code | `agents/voice`, and `agents/shared` for what it shares with text |
 
@@ -45,4 +46,5 @@ The API starts it with a play token. It also gets the [task limits](/agents/task
 ## TODO
 
 - Which models and voice it uses.
+- Whether Daily needs a key of its own.
 - How it's put together: its workers, prompts, and how it decides what to mention.

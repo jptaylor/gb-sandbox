@@ -42,10 +42,10 @@ which has its own private connection to it.
 The world server's **heartbeat** is the master clock for the whole game. Everything in the game that takes time runs
 on it, such as jumps, combat rounds and salvage. When something is due, the world server does it and tells whoever
 may know. Nothing else keeps game time, and nobody polls.
+<!-- #endregion how -->
 
 The **protocol** has two halves, each with its own version: the world server to everyone, and clients to
 agents. The world server accepts the current version and the one before.
-<!-- #endregion how -->
 
 ## Where everything lives
 

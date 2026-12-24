@@ -40,7 +40,7 @@ The clients aren't parts. They show what the agent passes on, and never connect 
 
 ## What they connect with
 
-The same parts, with the network protocol each connection uses. A dashed line isn't settled yet.
+The same parts, and what each connection uses. A dashed line isn't settled yet.
 
 ```mermaid
 flowchart TB
@@ -55,7 +55,8 @@ flowchart TB
 
   client -- "HTTPS" --> api
   api -- "HTTPS" --> agent
-  client <-. "voice: WebRTC<br>text: TODO" .-> agent
+  client <-- "voice: WebRTC" --> agent
+  client <-. "text: TODO" .-> agent
   agent <-- "WebSocket" --> world
   agent -. "TODO" .-> ai
   api -- "WebSocket" --> world
@@ -65,11 +66,19 @@ flowchart TB
   world -- "Postgres" --> worlddb
 ```
 
-- **On `local`,** everything here connects over plain HTTP and unencrypted WebSockets, all on your machine.
-- **Between the API and the world server,** the API connects by WebSocket to list and create characters. The world
-  server calls back over HTTPS to check play tokens.
-- **Email** leaves the API over SMTP.
-- **WebRTC** is the likely choice for voice, because it carries live audio well.
+On `local`, HTTPS is plain HTTP, and WebSockets aren't encrypted.
+
+## Real-time transport
+
+The transport carries live audio between the web client and the voice agent. It's WebRTC everywhere, but what provides
+it depends on where the agent runs:
+
+| Where the voice agent runs | Transport | Why |
+|---|---|---|
+| On your machine (`local`) | SmallWebRTC | The browser connects straight to the agent, with no account or outside service |
+| Deployed to Pipecat Cloud (`dev` and `prod`) | [Daily](https://www.daily.co) | Its network carries the call, so it holds up better on real players' connections |
+
+Pipecat supports both, so only the transport changes. The rest of the agent is the same.
 
 ## From sign-in to sign-off
 
@@ -162,6 +171,5 @@ ship runs out. [Tasks](/agents/tasks) has the limits.
 
 ## TODO
 
-- How a client reaches its agent on `local`, and the other dashed lines above.
-- The messages in each half of the protocol, once `packages/protocol` is built.
+- The dashed lines above.
 - What runs inside the world server and the API, once each is built.
