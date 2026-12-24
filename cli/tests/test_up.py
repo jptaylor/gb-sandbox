@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
-from gb import attached, env_files
+from gb import attached, compose, env_files
 from gb.environments import Config, ConfigError
 from gb.main import app
 
@@ -190,6 +190,27 @@ def test_a_database_that_fails_shows_why(docker: Docker, command: str, title: st
     assert isinstance(error, ConfigError)
     assert title in error.title
     assert list(error.log) == ["the reason"]
+
+
+def test_a_reset_empties_nothing_that_is_in_use(
+    docker: Docker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill_in(docker)
+    dropped: list[object] = []
+    monkeypatch.setattr(compose, "drop_databases", lambda *args: dropped.append(args[0]))
+    monkeypatch.setattr(compose, "not_ours", lambda *args: ["api"])
+    monkeypatch.setattr(compose, "in_use", lambda *args: ["world"])
+    error = gb("db", "reset", "--confirm", "local").exception
+    assert isinstance(error, ConfigError)
+    assert "didn't create the api" in error.title
+    monkeypatch.setattr(compose, "not_ours", lambda *args: [])
+    error = gb("db", "reset", "--confirm", "local").exception
+    assert isinstance(error, ConfigError)
+    assert "Nothing was deleted" in error.title
+    assert dropped == []
+    monkeypatch.setattr(compose, "in_use", lambda *args: [])
+    assert gb("db", "reset", "world", "--confirm", "local").exit_code == 0
+    assert dropped == [["world"]]
 
 
 def test_postgres_that_is_stopped_says_how_to_start_it(docker: Docker) -> None:

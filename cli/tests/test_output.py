@@ -4,8 +4,10 @@ import io
 
 import pytest
 from rich.console import Console
+from rich.text import Text
 
 from gb import output
+from gb.environments import ConfigError
 
 
 @pytest.mark.parametrize(
@@ -27,3 +29,39 @@ def test_the_name_fits_or_stays_away(
     monkeypatch.setattr(output, "out", console)
     output.banner()
     assert len(screen.getvalue().strip().splitlines()) == lines
+
+
+def shown(monkeypatch: pytest.MonkeyPatch, width: int, terminal: bool) -> str:
+    screen = io.StringIO()
+    console = Console(file=screen, width=width, force_terminal=terminal, soft_wrap=True)
+    monkeypatch.setattr(output, "out", console)
+    found = [["1", "Ada\tL\x1b[2J", "ada@example.com"], ["2", None, None]]
+    output.rows(["id", "name\x1b[2J", "email"], found)
+    return screen.getvalue()
+
+
+def test_rows_are_plain_lines_in_a_script(monkeypatch: pytest.MonkeyPatch) -> None:
+    text = shown(monkeypatch, width=5, terminal=False)
+    assert text.splitlines() == [
+        "id\tname�[2J\temail",
+        "1\tAda\\tL�[2J\tada@example.com",
+        "2\tnull\tnull",
+    ]
+
+
+def test_rows_that_are_too_wide_go_down_the_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    beside = Text.from_ansi(shown(monkeypatch, width=80, terminal=True)).plain.splitlines()
+    below = Text.from_ansi(shown(monkeypatch, width=26, terminal=True)).plain.splitlines()
+    assert len(beside) == 3
+    assert [line.split()[0] for line in below if line.strip()] == ["id", "name�[2J", "email"] * 2
+
+
+@pytest.mark.parametrize("terminal", [True, False])
+def test_an_error_never_passes_on_control_codes(
+    monkeypatch: pytest.MonkeyPatch, terminal: bool
+) -> None:
+    screen = io.StringIO()
+    monkeypatch.setattr(output, "err", Console(file=screen, width=80, force_terminal=terminal))
+    output.problem(ConfigError("No", hint="", log=["\x1b[31mred\x1b[0m \x1b[2Jgone"]))
+    assert "\x1b[2J" not in screen.getvalue()
+    assert "red �[2Jgone" in screen.getvalue()

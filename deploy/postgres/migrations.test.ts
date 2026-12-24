@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import postgres, { type Sql } from "postgres";
 
 import { migrate, status } from "./migrations.ts";
+import { MOST, query } from "./query.ts";
 
 const run = promisify(execFile);
 const SERVERS = join(import.meta.dirname, "../../server");
@@ -168,4 +169,53 @@ test("the running login can read what was applied, but not rewrite it", async ()
     assert.equal(await can("schema_migrations", change), false);
     assert.equal(await can("one", change), true);
   }
+});
+
+test("a query gives its columns and rows, even when two share a name", async () => {
+  await migrate(sql, folder);
+  await sql`INSERT INTO one VALUES (1)`;
+  const answer = await query(sql, "SELECT id AS a, NULL AS a FROM one");
+  assert.deepEqual(answer, { columns: ["a", "a"], rows: [["1", null]], more: false });
+  const none = await query(sql, "SELECT id FROM one WHERE false");
+  assert.deepEqual(none, { columns: ["id"], rows: [], more: false });
+  assert.deepEqual((await query(sql, "DO $$ BEGIN END $$")).columns, []);
+  const many = await query(sql, "SELECT generate_series(1, 1000)");
+  assert.deepEqual([many.rows.length, many.more], [MOST, true]);
+});
+
+test("a query shows values as Postgres writes them", async () => {
+  const text = `SELECT 'infinity'::timestamptz, 'NaN'::float8, '2026-12-24'::date, '\\xdead'::bytea,
+    ARRAY[1, 2], '2026-12-24 01:02:03.123456+00'::timestamptz AT TIME ZONE 'UTC'`;
+  const { rows } = await query(sql, text);
+  const last = "2026-12-24 01:02:03.123456";
+  assert.deepEqual(rows, [["infinity", "NaN", "2026-12-24", "\\xdead", "{1,2}", last]]);
+});
+
+test("a query can't change anything", async () => {
+  await migrate(sql, folder);
+  await sql`INSERT INTO one VALUES (1)`;
+  for (const text of [
+    "DELETE FROM one",
+    "SELECT 1; DELETE FROM one",
+    "COMMIT; DELETE FROM one",
+    "WITH gone AS (DELETE FROM one RETURNING *) SELECT * FROM gone",
+    "SELECT set_config('transaction_read_only', 'off', false)",
+    "DO $$ BEGIN COMMIT; DELETE FROM one; END $$",
+    "DO $$ BEGIN SET TRANSACTION READ WRITE; DELETE FROM one; END $$",
+  ]) {
+    const why = /read-only transaction|read-write mode|multiple commands|transaction termination/;
+    await assert.rejects(query(sql, text), why, text);
+  }
+  assert.equal((await sql`SELECT * FROM one`).length, 1);
+});
+
+test("a query never shows a password or a sign-in token", async () => {
+  await migrate(sql, join(SERVERS, "api/migrations"));
+  await sql`INSERT INTO "user" (id, name, email) VALUES ('u', 'Ada', 'ada@example.com')`;
+  await sql`INSERT INTO account (id, account_id, provider_id, user_id, password, updated_at)
+    VALUES ('a', 'a', 'credential', 'u', 'secret-hash', now())`;
+  const all = await query(sql, "SELECT * FROM account");
+  const renamed = await query(sql, "SELECT password AS harmless, access_token FROM account");
+  assert.ok(!JSON.stringify(all).includes("secret-hash"));
+  assert.deepEqual(renamed.rows, [["(hidden)", null]]);
 });

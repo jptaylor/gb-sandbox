@@ -63,8 +63,8 @@ game's databases, all but the owner can connect only to their own part's.
 | Owner | Create the databases and logins | `gb` |
 
 `gb up world` or `gb up api` starts Postgres on `local` and creates that part's database. It keeps its data until you
-delete the Docker volume. Anywhere else, `gb db migrate --target <name>` creates both.
-[Migrations](/deployment/migrations) covers the tables inside.
+[reset it](/databases#start-again) or delete the Docker volume. Anywhere else, `gb db migrate --target <name>` creates
+both. [Migrations](/deployment/migrations) covers the tables inside.
 
 `gb` and the parts always encrypt the connection to a Postgres elsewhere and check who it's from, even if its address
 asks for less. Its certificate has to come from a public authority. `sslmode=disable` at the end of the address turns

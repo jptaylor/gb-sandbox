@@ -26,7 +26,7 @@ $ gb [OPTIONS] COMMAND [ARGS]...
 * `rollback`: Put back the version of one part that ran...
 * `call`: Send any single admin command or query.
 * `env`: List the environments, or look at one.
-* `db`: Check, migrate, back up, restore or reset...
+* `db`: Check, query, migrate, back up, restore or...
 
 ## `gb setup`
 
@@ -288,7 +288,7 @@ $ gb env check [OPTIONS]
 
 ## `gb db`
 
-Check, migrate, back up, restore or reset the databases.
+Check, query, migrate, back up, restore or reset the databases.
 
 **Usage**:
 
@@ -303,10 +303,11 @@ $ gb db [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `status`: Show which migrations each database has...
+* `sql`: Run one query that can only read, and show...
 * `migrate`: Create any missing databases and logins,...
 * `backup`: Save a copy of both databases.
 * `restore`: Replace both databases with a backup.
-* `reset`: Delete all data and start again.
+* `reset`: Delete all data and start again, or only...
 
 ### `gb db status`
 
@@ -321,6 +322,28 @@ $ gb db status [OPTIONS]
 
 **Options**:
 
+* `-t, --target NAME`: Environment to act on.  [default: local]
+* `--help`: Show this message and exit.
+
+### `gb db sql`
+
+Run one query that can only read, and show what it finds. Works today.
+
+A plain query hides passwords and sign-in tokens, but not other personal details.
+
+**Usage**:
+
+```console
+$ gb db sql [OPTIONS] {query}
+```
+
+**Arguments**:
+
+* `query <str>`: For example &#x27;SELECT * FROM characters&#x27;.  [required]
+
+**Options**:
+
+* `-d, --database <world|api>`: Which one to ask.  [default: world]
 * `-t, --target NAME`: Environment to act on.  [default: local]
 * `--help`: Show this message and exit.
 
@@ -378,13 +401,18 @@ $ gb db restore [OPTIONS] {backup}
 
 ### `gb db reset`
 
-Delete all data and start again. Always asks first, and never runs on a protected one.
+Delete all data and start again, or only the world&#x27;s. Always asks first, saves no backup, and
+never runs on a protected environment. Works today.
 
 **Usage**:
 
 ```console
-$ gb db reset [OPTIONS]
+$ gb db reset [OPTIONS] [part]
 ```
+
+**Arguments**:
+
+* `part <world>`: Only the world, which keeps everyone&#x27;s accounts.
 
 **Options**:
 

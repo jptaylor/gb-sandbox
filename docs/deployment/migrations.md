@@ -105,14 +105,5 @@ Nothing was changed in that database, and the reason is printed.
 | The database has had a file that isn't next here | You may be on an older branch, or one from another branch was applied first. Switch to a branch that has it, or generate yours again so it comes last |
 | An error from Postgres | If the file has never been merged or applied anywhere, fix it and try again |
 
-On `local`, trying an unfinished migration often leads to the first two. The quickest way out is to start again, which
-deletes **everything** in both local databases:
-
-```bash
-gb down
-docker volume rm gradient-bang_postgres
-gb up world api
-```
-
-> [!NOTE] TODO
-> `gb db reset` will do this. It isn't built yet.
+On `local`, trying an unfinished migration often leads to the first two. The quickest way out is to
+[start again](/databases#start-again) with `gb db reset`.

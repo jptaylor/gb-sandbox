@@ -30,6 +30,7 @@ export default {
             ],
           },
           { text: "Environments", link: "/environments" },
+          { text: "Databases", link: "/databases" },
           {
             text: "Deployment (TODO)",
             link: "/deployment",
