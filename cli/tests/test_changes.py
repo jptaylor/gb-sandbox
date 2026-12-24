@@ -130,8 +130,8 @@ def test_people_can_share_credit() -> None:
 
 def test_a_pull_request_answers_for_the_guides() -> None:
     template = (repo.ROOT / ".github/pull_request_template.md").read_text()
-    assert len(checks.pull_request("Show the toll", template)) == 3
-    done = "Why.\n\n**Docs:** None needed\n**AGENTS.md:** Same\n**Glossary:** Added toll\n"
+    assert len(checks.pull_request("Show the toll", template)) == len(checks.ANSWERS)
+    done = "Why.\n\n" + "".join(f"**{name}:** Done\n" for name in checks.ANSWERS)
     assert not checks.pull_request("Show the toll", done)
     assert checks.pull_request("x" * 73, done)
 

@@ -16,7 +16,7 @@ import typer
 from rich.markup import escape
 from rich.table import Table
 
-from gb_admin import changelog, checks, env_files, github, repo
+from gb_admin import changelog, checks, env_files, github, repo, reviews
 from gb_admin.environments import PARTS, Config, ConfigError, Environment, Part
 from gb_admin.hosts import HOSTS
 from gb_admin.output import heading, out, problem, stub, would
@@ -322,6 +322,47 @@ def _commands() -> dict[str, set[str]]:
 
 
 @app.command(rich_help_panel=CHANGE)
+def review(
+    commit: Annotated[str, typer.Argument(help="A branch or commit.")] = "HEAD",
+    skip: Annotated[bool, typer.Option("--skip", help="Let it through without one.")] = False,
+    pushing: Annotated[bool, typer.Option("--pushing", help="Read the push from Git.")] = False,
+) -> None:
+    """Have a fresh agent review what a branch commits. Every push of code runs it."""
+    if skip:
+        reviews.remember(commit)
+        out.print(f"  skipped {commit}: it won't be reviewed, but later changes will")
+        return
+    for end in reviews.pushed(sys.stdin) if pushing else [repo.run("git", "rev-parse", commit)]:
+        try:
+            _review(end)
+        except ConfigError as error:
+            skip_it = f"Only the user can decide to skip it: ./gb review --skip {end[:10]}"
+            hint = f"{error.hint}\n{skip_it}" if error.hint else skip_it
+            raise ConfigError(error.title, error.problems, hint) from None
+
+
+def _review(end: str) -> None:
+    start = reviews.waiting(end)
+    if not start:
+        out.print("  [green]ok[/] review: this already passed or was skipped")
+        return
+    files = reviews.files(start, end)
+    if not files:
+        out.print("  nothing to review: no code changed")
+        return
+    size = "1 file" if len(files) == 1 else f"{len(files)} files"
+    out.print(f"  reviewing {size}, which can take a few minutes")
+    found = reviews.ask(start, end)
+    for item in sorted(found, key=lambda item: not item.blocks):
+        mark = "[red]fix[/]" if item.blocks else "[dim]note[/]"
+        out.print(f"  {mark} {escape(item.where)} {escape(item.problem)}")
+    if any(item.blocks for item in found):
+        raise ConfigError("The review found something to fix.")
+    reviews.remember(end)
+    out.print("  [green]ok[/] review")
+
+
+@app.command(rich_help_panel=CHANGE)
 def merge(
     pr: Annotated[str, typer.Argument(metavar="[NUMBER]", help="Default: this branch's.")] = "",
     fixes_main: Annotated[
@@ -497,7 +538,7 @@ def _remote(env: Environment) -> None:
     if all(part.host == "docker" for part in env.parts.values()):
         raise ConfigError(
             f"{env.name} runs straight from this checkout, so there is nothing to deploy.",
-            hint="Use gb-admin up, or pick an environment with --target.",
+            hint="Use ./gb up, or pick an environment with --target.",
         )
 
 
