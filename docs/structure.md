@@ -1,10 +1,166 @@
 # Codebase structure
 
-Where everything lives, and what to touch when you change something.
+Where everything lives, how the code fits together, and what to touch when you change something.
+
+> [!WARNING] Mostly not built yet
+> The folders and their jobs are agreed, but most hold no real code. [Architecture](/architecture) shows the same
+> design as running parts.
 
 ## Where everything lives
 
 <!--@include: ../AGENTS.md#where-->
+
+## How the code fits together
+
+Parts never import each other. They share one thing, the **protocol**, which defines every message between them. These
+are the main imports, and "Uses" in the table above has them all:
+
+```mermaid
+flowchart LR
+  voice["agents/voice"] --> shared["agents/shared"]
+  text["agents/text"] --> shared
+  shared --> sdk["packages/sdk"]
+  tui["clients/tui"] --> sdk
+  cli["cli"] --> sdk
+  tests["tests"] --> sdk
+  sdk --> protocol["<b>packages/protocol</b>"]
+  world["server/world"] --> protocol
+  api["server/api"] --> protocol
+  web["clients/web"] --> protocol
+```
+
+The Python code reaches the protocol through the SDK, and the rest uses it directly. The sections below start
+with what matters most.
+
+### The protocol
+
+`packages/protocol` is the list of everything the parts can say to each other: each message's name, what it carries and
+what can come back. It's definitions, not a program. It doesn't run anywhere, and it holds no game rules.
+
+It matters most because the parts deploy separately and nothing else connects them. If a message isn't in the protocol,
+no part can send it. That's also why a new feature usually starts there.
+
+It has two halves, each with its own version:
+
+| Half | Between | Carries |
+|---|---|---|
+| World | The world server and everyone who connects to it: agents, the API and `gb` | Commands, queries, and what changed in the world |
+| Client | A client and its agent | What the agent passes on for the client to show. TODO: the messages themselves |
+
+**What the world half says.** Someone asks, and the world server answers:
+
+| Message | What it's for | For example |
+|---|---|---|
+| **Command** | Asks to change something | Sell 10 units of a commodity |
+| **Query** | Asks for something, and changes nothing | What does this port pay? |
+| **Refusal** | Turns a command down, with a code saying why | There isn't that much on board |
+
+The world server also speaks without being asked, so that nobody has to keep checking:
+
+| Message | What it's for | For example |
+|---|---|---|
+| **Snapshot** | Everything on a topic at one moment, to start from | The sector you just entered |
+| **Patch** | One change to a thing in the world, such as a ship | Your ship now carries 20 units |
+| **Event** | Something that happened. It never carries state | A trade was made |
+
+Patches and events look alike but do different jobs. Patches keep everyone's picture of the world right. Events are the
+story, which is what the agent talks about.
+
+**Who hears what.** Patches and events go out on **topics**, such as one for each sector. Each audience gets only the
+parts of a thing it may see, called a **projection**: a ship's owner sees all of it, and a stranger in the same sector
+sees less. The world server decides this, so a client can't show what its player shouldn't know.
+
+**Changing it safely.** Parts don't all update at once, so the world server accepts the current version and the one
+before.
+
+- **A compatible change** is one that older parts can ignore, such as a new optional field.
+- **Anything else is a breaking change,** such as a renamed field. It needs a new version, and asking first.
+- **The world server deploys first** and rolls back last, so it always understands everyone else.
+
+### One request, through the code
+
+What happens in the code when a player says "sell my cargo":
+
+```mermaid
+%%{init: {"sequence": {"actorMargin": 12, "width": 118, "mirrorActors": false}}}%%
+sequenceDiagram
+  participant Web as clients/web
+  participant Voice as agents/voice
+  participant Shared as agents/shared
+  participant SDK as packages/sdk
+  participant World as server/world
+  Web->>Voice: Audio
+  Note over Voice: The model<br>picks a tool
+  Voice->>Shared: Trade tool
+  Shared->>SDK: Trade
+  SDK->>World: Command
+  Note over World: Checks the<br>rules, then saves
+  World-->>SDK: Result, patches,<br>an event
+  SDK-->>Shared: Result
+  Shared-->>Voice: Result
+  Voice-->>Web: Audio, and<br>what changed
+```
+
+The middle three run together in one process, the voice agent. Only two links leave it: one to the web client, and one
+to the world server. Apart from the audio, everything on those two is a protocol message.
+
+### The world server
+
+`server/world` is the only code that knows the rules. Everything else asks it, so each price, limit and
+chance is written once, here.
+
+- **It acts on** commands, and on its own heartbeat, which finishes anything that takes time.
+- **It sends out** patches and events, but only after the change is saved.
+- **Nothing gets around it.** Even operators send commands, and no other part uses the world database.
+
+[How a command works](/architecture#how-a-command-works) and [The heartbeat](/architecture#the-heartbeat) have the
+steps.
+
+### The Python SDK
+
+`packages/sdk` is how Python code plays the game. Without it, the agents, `gb`, the terminal client and the tests would
+each need their own code to connect.
+
+- **Part of it is generated** from the protocol, so Python can't disagree with the messages. Nobody edits that part.
+- **The rest is written by hand:** connecting, sending commands, and keeping a **mirror**, a local copy of what the
+  world server has told it. Code reads the mirror instead of asking again.
+
+It isn't used by the web client, which isn't Python.
+
+### The agents
+
+An agent turns talk into commands, and patches and events back into talk. The code is in three folders:
+
+| Folder | What goes there |
+|---|---|
+| `agents/voice` | Only what voice needs: speech, its prompts, and tools such as volume |
+| `agents/text` | Only what text needs |
+| `agents/shared` | What both use unchanged: most [tools](/agents/tools), and all of [tasks](/agents/tasks) |
+
+A **tool** is where the model meets the game. It's one function that the model can call, and it asks the world server
+through the SDK. It never works out a game rule itself.
+
+### The API
+
+`server/api` is everything before play. It knows who someone is, but nothing about the game: it asks the world server
+for their characters, then starts an agent with a play token. After that it's out of the way, except to confirm that
+the token is still good.
+
+### The clients
+
+`clients/web` and `clients/tui` show the game and pass on what the player says or types. They talk to the API to sign
+in, and then only to their agent. They hold no rules and no secrets.
+
+### gb and the settings
+
+`cli` and `deploy` run the game rather than being part of it. `deploy/environments.yaml` says where each part runs and
+with which settings. `gb` turns that into the environment variables each part reads, so no part ever opens the file.
+See [Environments](/environments).
+
+### TODO
+
+- What the protocol is written in, and how the SDK is generated from it.
+- What's inside the world server, the API and the web client, once each is built.
 
 ## Guides
 
