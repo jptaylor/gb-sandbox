@@ -1,4 +1,4 @@
-# What runs on a commit, and the check that agents and GitHub both run.
+# What runs on a commit, and the full check GitHub runs.
 # `uv run lefthook install` turns the hooks on in a new clone.
 
 pre-commit:

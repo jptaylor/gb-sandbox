@@ -18,7 +18,7 @@ Drizzle compares `schema.ts` with its record and writes the SQL. We apply it wit
 `deploy/postgres`, because Drizzle's skips a file that was edited, or that arrived late from another branch, and still
 reports success. Ours refuses.
 
-- **All or nothing.** New files are applied in one transaction, so a failure changes nothing.
+- **One transaction per database.** If one file fails, all pending SQL for that database rolls back.
 - **Once each.** The database remembers what it has had, in a table called `schema_migrations`.
 - **Never edited.** Once a file has been merged, put any correction in a new one.
 - **With their own login.** Migrations use one that can change the structure. A running part's
@@ -64,14 +64,19 @@ If you forget to generate one, the checks fail.
 gb db migrate
 ```
 
-For another environment, name it. `prod` also asks you to type its name:
+For a protected environment, type its name at the prompt or pass a matching `--confirm` flag.
 
 ```bash
 gb db migrate --target prod
 ```
 
-It uses the files in your checkout, so be on the version that will run there. Both ways create any database or login
-that's missing.
+Use the checkout version that will run there. Both `gb up` and `gb db migrate` create missing databases and
+logins. For external databases, check the destination and [Docker daemon](/environments#docker-and-other-checkouts).
+
+> [!WARNING] Existing passwords change too
+> Even with no pending SQL, both commands set the running and migrating passwords from `deploy/.env.<name>`.
+> If a login fails, check the destination and recover the intended secrets file first. Migrating with a newly
+> generated file can lock out running parts the next time they connect.
 
 > [!NOTE] TODO
 > Deploying will apply them before the new version starts, on `dev` first and then `prod`. This will also cover trying
@@ -97,7 +102,8 @@ It compares the database with the files in your checkout, so be on the version y
 
 ## When one is refused or fails
 
-Nothing was changed in that database, and the reason is printed.
+Check which step failed. Provisioning changes, including passwords, can persist. A completed migration of
+the other database also stays in place. Run `gb db status` on the same target to check what remains.
 
 | It says | Do this |
 |---|---|
@@ -108,5 +114,6 @@ Nothing was changed in that database, and the reason is printed.
 On `local`, trying an unfinished migration often leads to the first two. The quickest way out is to
 [start again](/databases#start-again) with `gb db reset`.
 
-On `prod`, `gb db migrate` saves a backup first when something is waiting, and stops if that fails. If a migration
-turns out to be wrong after it's applied, [restore that backup](/recovery#restore-one).
+On a protected target, `gb db migrate` sets the existing logins' passwords before checking for pending SQL.
+If an existing database needs a migration, it saves a backup before applying SQL and stops if that fails.
+If a migration turns out to be wrong after it's applied, [restore that backup](/recovery#restore-one).

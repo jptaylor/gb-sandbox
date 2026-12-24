@@ -1,6 +1,7 @@
 """Read deploy/environments.yaml and work out what each part gets in one environment."""
 
 import difflib
+import re
 from collections.abc import Hashable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -9,7 +10,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from gb.databases import DATABASES, SETTINGS
+from gb.databases import DATABASES, SETTINGS, migrate_password, password
 from gb.databases.base import Database
 from gb.hosts import HOSTS
 
@@ -21,6 +22,11 @@ PARTS = ("world", "api", *AGENTS)  # also the order they deploy in
 OWN = "gb"  # reads a secret itself, and never passes it to a part
 RESERVED = ("defaults", "secrets")
 PART_KEYS = ("host", "address", "url", "version", "settings")
+
+VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+DATABASE_SECRETS = {key for spec in DATABASES.values() for key in spec.needs} | {
+    key for part in SETTINGS for key in (password(part), migrate_password(part))
+}
 
 type Scalar = str | int | float | bool
 
@@ -142,8 +148,13 @@ class Config:
 
     def __init__(self, path: Path = FILE):
         self.data = self._read(path)
-        self.names = tuple(str(key) for key in self.data if key not in RESERVED)
+        self.names = tuple(key for key in self.data if key not in RESERVED)
         problems: list[str] = []
+        for name in self.names:
+            if not isinstance(name, str):
+                problems.append("environment names must be text, so put them in quotes")
+            elif not name.strip() or not name.isprintable() or "/" in name or "\\" in name:
+                problems.append(f"environment {name!r} needs a name usable in one filename")
         self.secrets = self._secrets(problems)
         self.defaults = self._defaults(problems)
         if not self.names:
@@ -190,6 +201,7 @@ class Config:
                 for reader in readers:
                     if reader not in (*PARTS, OWN):
                         problems.append(f'secrets: {name} lists "{reader}", which isn\'t a part')
+                _check_variable(name, readers, problems)
                 if OWN in readers and len(readers) > 1:
                     problems.append(f"secrets: {name} is read by {OWN}, so no part can have it")
                 for env in only:
@@ -216,7 +228,10 @@ class Config:
                 problems.append(f'defaults: "{wrong}" isn\'t a part.{closest(wrong, PARTS)}')
                 continue
             for name, value in _table(settings, f"defaults.{group}", problems).items():
-                if name in self.secrets:
+                _check_variable(name, readers, problems)
+                if any(name in defaults for defaults in result.values()):
+                    problems.append(f"defaults: list all readers of {name} in one group")
+                elif name in self.secrets:
                     problems.append(f"defaults.{group}: {name} is a secret, so it can't be here")
                 elif not isinstance(value, (str, int, float, bool)):
                     problems.append(f"defaults.{group}: {name} needs a single value")
@@ -294,16 +309,17 @@ class Config:
             if part not in HOSTS[host].parts:
                 problems.append(f"{part}: can't run on {host}")
             for key in HOSTS[host].needs:
-                if section.get(key) is None:
+                if section.get(key) is None or not str(section[key]).strip():
                     problems.append(f"{part}: {host} needs {key}")
-            if section.get("url") is None:
+            url = section.get("url")
+            if url is None:
                 problems.append(f"{part}: needs a url, because other parts connect to it")
+            elif isinstance(url, str) and (problem := _url_problem(url, part, HOSTS[host].hosted)):
+                problems.append(f"{part}: url {problem}")
         for key in ("address", "url", "version"):
             if key in section and not isinstance(section[key], str):
                 # YAML reads an unquoted 0.10 as the number 0.1.
                 problems.append(f"{part}: {key} should be text, so put it in quotes")
-            elif key == "url" and key in section and not _is_url(section[key]):
-                problems.append(f"{part}: url should look like https://example.com")
 
         settings = {key: Value(value, "default") for key, value in self.defaults[part].items()}
         settings |= {k: Value(v, env) for k, v in shared.items() if k in settings}
@@ -373,7 +389,26 @@ ADDRESSES = {
     "text": {"api": "API_TEXT_URL"},
 }
 ORIGIN = "GB_API_ORIGIN"  # the address players see, so it never becomes a container name
+ORIGIN_READERS = ("world", "api")
 MAIL, MAIL_CONTAINER = "API_SMTP_HOST", "mailpit"
+
+
+def _check_variable(name: object, readers: Iterable[str], problems: list[str]) -> None:
+    if not isinstance(name, str) or not VARIABLE.fullmatch(name):
+        problems.append(f"{name!r} needs a variable name like GB_ENV")
+        return
+    for reader in readers:
+        if reader not in PARTS:
+            continue
+        if name in DATABASE_SECRETS:
+            problems.append(f"only {OWN} may read {name}")
+            return
+        if (
+            any(group.get(reader) == name for group in ADDRESSES.values())
+            or (reader in ORIGIN_READERS and name == ORIGIN)
+            or SETTINGS.get(reader) == name
+        ):
+            problems.append(f"{reader}: gb sets {name} from the configured address")
 
 
 def _with_addresses(parts: dict[str, Part], from_source: str) -> dict[str, Part]:
@@ -387,7 +422,7 @@ def _with_addresses(parts: dict[str, Part], from_source: str) -> dict[str, Part]
                 url = _reach(parts[target], parts[reader], from_source)
                 extra[reader][setting] = Value(url, f"{target}.url")
     if "api" in parts:
-        for reader in ("world", "api"):
+        for reader in ORIGIN_READERS:
             if reader in parts:
                 extra[reader][ORIGIN] = Value(str(parts["api"].url), "api.url")
     result = {n: replace(p, settings={**extra[n], **p.settings}) for n, p in parts.items()}
@@ -410,13 +445,27 @@ def _reach(target: Part, reader: Part, from_source: str) -> str:
     return parsed._replace(netloc=f"{name}:{parsed.port}" if parsed.port else name).geturl()
 
 
-def _is_url(text: str) -> bool:
+def _url_problem(text: str, part: str, hosted: bool) -> str | None:
     try:
         url = urlsplit(text)
         _ = url.port  # refuses a port that isn't a number
     except ValueError:
-        return False
-    return url.scheme in ("http", "https", "ws", "wss") and bool(url.hostname)
+        return "needs a valid address and port"
+    if not url.hostname or any(c.isspace() for c in text):
+        return "needs a valid address and port"
+    if url.username is not None:
+        return "is public, so leave out the login and password"
+    if part == "world" and url.scheme not in ("ws", "wss"):
+        return "must start with ws:// or wss://"
+    if part == "api" and (
+        url.scheme not in ("http", "https") or url.path or "?" in text or "#" in text
+    ):
+        return "must be an HTTP or HTTPS origin without a path, query or fragment"
+    if hosted and url.scheme != "https":
+        return "must start with https://"
+    if url.scheme not in ("http", "https", "ws", "wss"):
+        return "should look like https://example.com"
+    return None
 
 
 def _same_kind(default: Scalar, value: object) -> bool:

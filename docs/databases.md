@@ -10,8 +10,9 @@ own](/environments#databases). [Migrations](/deployment/migrations) covers their
 gb db sql "SELECT id, name FROM characters"
 ```
 
-In a script it prints one line for each row, with tabs between the values. An empty value shows as `null`, and a tab
-or line break inside one as `\t` or `\n`. This asks the world's. Add `--database api` for accounts:
+Scripts get a header, then one line per row with tabs between fields. An empty string gives an empty field.
+SQL NULL prints as `null`. Tabs and line breaks inside a field print as `\t` and `\n`. The default database is the
+world's. Add `--database api` for accounts:
 
 ```bash
 gb db sql --database api 'SELECT name, email FROM "user"'
@@ -20,8 +21,8 @@ gb db sql --database api 'SELECT name, email FROM "user"'
 - **It can't change the data.** Postgres refuses anything that would. A slow or careless query can still hold up a
   running game, or even disconnect it, so take care on `prod`.
 - **One query at a time,** for up to 30 seconds. It shows the first 200 rows.
-- **Passwords and sign-in tokens show as `(hidden)`** in plain queries, to stop accidents. Working something out from
-  one, or joining queries with `UNION`, still shows it.
+- **Masking only works when Postgres identifies the source column.** Direct password and sign-in token columns
+  show as `(hidden)`. Whole rows, expressions, aggregates, `UNION` and errors can reveal the original values.
 - **Names, email addresses and other personal details do show,** so think about who can see your screen.
 
 To see the tables:
@@ -49,7 +50,16 @@ everyone's accounts, reset only the world:
 gb db reset world
 ```
 
-- It always asks you to type the environment's name, and never runs on `prod`.
-- It checks first that nothing is still connected, and stops if something is.
-- If it's interrupted, a database may be missing. Running it again finishes the job.
-- It saves a backup of both first, and stops if that fails. To change your mind, [restore it](/recovery#restore-one).
+> [!WARNING] Check which game you are resetting
+> Check the destination before confirming. For external Postgres, `gb` shows the host, port and database names.
+> A valid owner URL in the wrong file can point to another game with the same database owners.
+> `gb` cannot tell those games apart.
+
+Reset refuses any target with `protected: true`. Otherwise type the target name at the prompt or pass a matching
+`--confirm <name>`. Before deleting anything, `gb` checks the required settings and secrets, builds the migration images
+and checks database ownership and active connections. A later failure can leave a database missing or partly set up.
+Fix the cause and rerun the reset only if the remaining data can still be discarded.
+
+Before the drop, `gb` [saves a backup](/recovery) of both game databases that exist, even for a world-only reset.
+It stops if that fails. [Restoring the backup](/recovery#restore-one) replaces every database it contains,
+including accounts if the backup includes the API.

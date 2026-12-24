@@ -8,29 +8,25 @@ databases. The rest print what they would do, then fail.
 
 ## Environments
 
-`deploy/environments.yaml` says where each part runs, its version and its settings, for `local`, `dev` and
-`prod`. `gb` turns that into environment variables. Parts read only those, never the file.
+`gb` turns `deploy/environments.yaml` and `deploy/.env.<name>` into environment variables. Parts read only those.
+See `docs/environments.md` for setup. `gb env show` shows settings and secret status.
 
-- A setting's default lives in that file and nowhere else. An environment lists only what it changes.
-- A setting that several parts read is listed once, under all their names: `voice, text`.
-- Secrets are named there. Their values live in `deploy/.env.<name>`, which Git ignores.
-- A secret can name the environments that need it, with `only`. One read by `gb` never reaches a part.
-- `gb` works out the addresses parts reach each other at, from each part's `url`.
-- Clients aren't in it. Each keeps its own `.env`.
-- Commands act on `local` unless you pass `--target`. A `protected` environment needs its name typed first.
-
-`gb env show --target dev` shows every value and where it came from.
+- Define each default once under all its readers. Environments list only overrides.
+- Name settings consistently in YAML, code and docs. Use `GB_` for the world server, shared settings and
+  `gb`, or `API_`, `VOICE_` or `TEXT_` for one part. End with the unit where applicable, as in
+  `GB_TASK_MAX_SECS`. Keep names providers and libraries require.
+- Only `gb` reads the database secrets. Give each part just its own runtime connection URL.
+- Protection depends on `protected`, regardless of the environment name.
 
 ## Deploying
 
-Separate from releasing. Put the versions in the file, then use `deploy --dry-run`, `deploy` and `status`, on `dev`
-first and then `prod`. The world server deploys first and rolls back last.
+Deploy and status are previews. The world server will deploy first and roll back last.
 
 Each part's `host` picks a module in `src/gb/hosts/`. Pipecat Cloud runs only `voice`, and reaches the world
 server over the internet, so that needs a `wss://` address. Its guide is in `deploy/vendor/pipecat-cloud/`.
 
-An environment's `database` is `docker`, which `gb` runs, or `external`, any Postgres from 17 on whose owner's address
-is in `GB_DB_OWNER_URL`. That owner is rarely a superuser, so test SQL for both kinds. `gb` never names or sets up a
+An environment's `database` is `docker`, which `gb` runs, or `external`, Postgres 17+ with a direct owner address in
+`GB_DB_OWNER_URL`. That owner is rarely a superuser, so test SQL for both kinds. `gb` never names or sets up a
 database provider: follow its guide in `deploy/vendor/`. `docs/environments.md` has the logins.
 
 ## Layout

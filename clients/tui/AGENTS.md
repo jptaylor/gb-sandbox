@@ -1,6 +1,7 @@
 # Terminal client
 
-The game in a terminal, for `local` only. `gb play` starts it. The player signs in and picks a character on the
-API, as in the web client, then talks to the text agent.
+For `local` only. The player will sign in and pick a character on the API, then talk to the text agent.
 
-**Stub.** Nothing is built here yet.
+Keep client settings here in `.env` with a committed `.env.example`, outside `deploy/environments.yaml`.
+
+**Stub.** `gb play` only previews starting the client.

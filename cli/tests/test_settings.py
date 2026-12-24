@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from gb import env_files
+from gb import env_files, main
 from gb.environments import Config, ConfigError
 
 
@@ -36,6 +36,45 @@ local:
   text:
     url: http://localhost:7861
 """
+
+
+@pytest.mark.parametrize("key", ["on", "123", '""', '"  "', "some/path"])
+def test_an_environment_needs_a_text_filename_suffix(tmp_path: Path, key: str) -> None:
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, SHARED.replace("local:", f"{key}:"))
+    assert "environment" in error.value.problems[0]
+    if key == "on":
+        assert "quote" in error.value.problems[0]
+
+
+@pytest.mark.parametrize("name", ["on", "TeamA", "example"])
+def test_quoted_target_names_are_preserved(tmp_path: Path, name: str) -> None:
+    found = config(tmp_path, SHARED.replace("local:", f'"{name}":'))
+    assert found.environment(name).name == name
+
+
+def test_disjoint_groups_cannot_give_one_setting_different_types(tmp_path: Path) -> None:
+    broken = SHARED.replace("VOICE_SPEED: 1", "GB_TOLL: true")
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, broken)
+    assert "GB_TOLL" in error.value.problems[0]
+
+
+@pytest.mark.parametrize(
+    ("reader", "name"),
+    [("voice", "GB_WORLD_URL"), ("world", "GB_API_ORIGIN"), ("api", "API_DATABASE_URL")],
+)
+@pytest.mark.parametrize("secret", [True, False])
+def test_derived_settings_cannot_be_replaced(
+    tmp_path: Path, reader: str, name: str, secret: bool
+) -> None:
+    if secret:
+        broken = f"secrets:\n  provided:\n    {name}: [{reader}]\n" + SHARED
+    else:
+        broken = SHARED.replace("voice:\n    VOICE_SPEED: 1", f"{reader}:\n    {name}: override")
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, broken)
+    assert name in error.value.problems[0]
 
 
 def test_a_shared_setting_is_written_once(tmp_path: Path) -> None:
@@ -108,6 +147,29 @@ secrets:
     CLOUD_KEY: { readers: [api], only: [dev] }
     OWNER_KEY: [gb]
 """
+
+
+def test_setup_rejects_an_unreadable_secret_name_before_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = "secrets:\n  generated:\n    BAD-NAME: [api]\n" + SHARED
+    monkeypatch.setattr(main, "Config", lambda: config(tmp_path, broken))
+    monkeypatch.setattr(env_files, "ROOT", tmp_path)
+    (tmp_path / "deploy").mkdir()
+    with pytest.raises(ConfigError) as error:
+        main.setup("local")
+    assert "BAD-NAME" in error.value.problems[0]
+    assert not env_files.path_for("local").exists()
+
+
+@pytest.mark.parametrize(
+    "key", ["GB_DB_API_PASSWORD", "GB_DB_API_MIGRATE_PASSWORD", "GB_DB_OWNER_URL"]
+)
+def test_only_gb_can_read_database_credentials(tmp_path: Path, key: str) -> None:
+    with pytest.raises(ConfigError) as error:
+        config(tmp_path, f"secrets:\n  provided:\n    {key}: [voice]\n" + SHARED)
+    assert key in error.value.problems[0]
+    assert "gb" in error.value.problems[0]
 
 
 def test_a_secret_reaches_only_who_needs_it(tmp_path: Path) -> None:
@@ -194,7 +256,49 @@ def test_an_environment_picks_a_real_database(tmp_path: Path, line: str, problem
 def test_a_mistyped_url_is_a_problem(tmp_path: Path, wrong: str) -> None:
     with pytest.raises(ConfigError) as error:
         config(tmp_path, SHARED.replace("ws://localhost:7400", wrong)).environment("local")
-    assert error.value.problems == ("world: url should look like https://example.com",)
+    assert error.value.problems == ("world: url needs a valid address and port",)
+
+
+def test_env_show_never_prints_credentials_in_public_urls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    broken = SHARED.replace("http://localhost:3000", "http://name:marker@localhost:3000")
+    monkeypatch.setattr(main, "Config", lambda: config(tmp_path, broken))
+    monkeypatch.setattr(env_files, "read", lambda *_: {})
+    with pytest.raises(ConfigError) as error:
+        main.env_show(["world"])
+    main.problem(error.value)
+    out, err = capsys.readouterr()
+    assert "api" in err and "url" in err
+    assert "marker" not in out + err
+
+
+@pytest.mark.parametrize(
+    ("part", "url"),
+    [
+        ("world", "https://localhost"),
+        ("api", "ws://localhost"),
+        ("api", "http://localhost/path"),
+        ("api", "https://localhost?query"),
+        ("voice", "http://example.com/start"),
+    ],
+)
+def test_public_urls_match_their_use(part: str, url: str) -> None:
+    found = Config()
+    target = "dev" if part == "voice" else "local"
+    found.data[target][part]["url"] = url
+    with pytest.raises(ConfigError) as error:
+        found.environment(target)
+    assert error.value.problems[0].startswith(f"{part}: url")
+
+
+@pytest.mark.parametrize("key", ["address", "version"])
+def test_ssh_needs_nonblank_text(key: str) -> None:
+    found = Config()
+    found.data["dev"]["world"][key] = "  "
+    with pytest.raises(ConfigError) as error:
+        found.environment("dev")
+    assert error.value.problems == (f"world: ssh needs {key}",)
 
 
 def test_a_database_needs_its_secrets(tmp_path: Path) -> None:

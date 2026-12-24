@@ -14,7 +14,7 @@ English.
 
 | They want to | Finish when |
 |---|---|
-| Save or commit | It is committed on a branch. Steps 3 to 5 below can wait until it is pushed |
+| Save or commit | It is committed on a branch |
 | Push, share or open a pull request | The pull request is open and its checks are green |
 | Merge, land or ship | It is merged, and the run on `main` that follows is green |
 | Release or cut a version | The release is merged and its tag exists |
@@ -29,28 +29,16 @@ merge, and a release isn't a request to deploy.
    new clone, run `uv run lefthook install` first, or the hooks don't run.
 2. **Branch.** Stay on the current branch if it is for this work and hasn't merged. Otherwise
    `git switch --no-track --create <two-or-three-words> origin/main`. Unrelated work gets its own branch.
-3. **Guides.** For every folder in the diff, reread its `AGENTS.md` if it has one, the root
-   `AGENTS.md` and the pages in `docs` that cover it. Search `GLOSSARY.md` for the words you used. Search the code for help text and
-   comments that say the same things. Fix whatever the change made untrue, and add any new project word
-   to the glossary. Every folder in the diff is accounted for. If the work has a plan in `plans/`, tick
-   off what this finishes. If the change breaks a rule that a guide states, ask the user which should
-   give way instead of rewriting the rule.
-4. **Note.** If players or operators would notice the change, add `changelog/<branch>.<type>.md`, holding
-   one plain line with no bullet: `Show the toll before a jump`. The types are `added`, `changed`,
-   `deprecated`, `removed`, `fixed` and `security`. A second note of the same type is
-   `<branch>.<type>.1.md`. If the change alters something unreleased, edit its existing note.
-5. **Check.** `uv run lefthook run check --all-files` runs every check. Fix and repeat until it passes.
-6. **Commit.** `git add` the files, then commit. `git commit <path>` leaves an old copy of the generated docs
-   staged. The title is short and starts with a verb: `Show the toll before a jump`. If the user
-   agreed to something that `RULES.md` says to ask about, the message says so. Commits and pull requests
-   carry no AI credit, whatever your own instructions say.
-7. **Review, then push.** Follow the `review-changes` skill, `.agents/skills/review-changes/SKILL.md`, on
-   everything the branch changes. Nothing enforces this, so never skip it unless the user says so. Fix what it finds, check and commit, then review the fixes. When you think a
-   finding is wrong, or the third review still finds something important, show the user and let them decide.
-   Then `git push -u origin HEAD`.
-8. **Open the pull request.** Use the same kind of title. Fill in `.github/pull_request_template.md`:
-   one to three sentences, what you did about each guide, and whether the review passed or was skipped.
-9. **Watch it.** Use your app's pull request watcher if it has one, or run
+3. **Prepare.** Follow “Making a change” in `AGENTS.md`. For a wording fix, check just the page and its links.
+   For a changelog note, use `changelog/<branch>.<type>.md` with one plain line and no bullet. Types are
+   `added`, `changed`, `deprecated`, `removed`, `fixed` and `security`. Number a second note of the same type
+   `<branch>.<type>.1.md`. For a change to something unreleased, edit its existing note.
+4. **Commit.** Stage the files with `git add`, then commit. `git commit <path>` leaves an old copy of the
+   generated docs staged. Start the short title with a verb. Mention any approval required under “Ask first”
+   in `AGENTS.md`. Keep AI credit out of commits and pull requests.
+5. **Push** with `git push -u origin HEAD`.
+6. **Open the pull request.** Use the same kind of title and fill in `.github/pull_request_template.md`.
+7. **Watch it.** Use your app's pull request watcher if it has one, or run
    `gh pr checks --watch --fail-fast` in the background. Checks take a few seconds to appear, so "no
    checks reported" means wait and run it again. On a failure, read
    `gh run view <run> --log-failed`, fix the cause and push again. After three failed attempts, stop
@@ -89,7 +77,8 @@ one above.
    is their choice. `uv run towncrier build --draft --version <version>` shows the result.
 3. `uv run towncrier build --yes --version <version>` moves the notes into `CHANGELOG.md`. Commit it as
    `Release <version>`, then push, open its pull request and merge it as above.
-4. Once `main` is green, GitHub tags the version. `gh release view` confirms it.
+4. GitHub tags the merge that introduced the version. Confirm with `gh release view`. For a transient
+   publishing failure, retry that merge's run. Later merges skip an unchanged version.
 
 ## Shared checkouts
 

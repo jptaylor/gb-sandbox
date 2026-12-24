@@ -10,7 +10,7 @@ advanced tool calling and low latency voice.
 
 ➡️ [Join the play test](https://www.gradient-bang.com)
 
-> Early days: `gb up` starts only the docs and the databases. Playing and deploying only print what they would do.
+> Early days. The docs and databases work in this checkout. The game is still under construction.
 
 The docs start at [Getting started](docs/index.md). `gb up docs` serves them at `localhost:5180`.
 
@@ -26,32 +26,20 @@ uv tool install --editable ./cli
 That adds the `gb` command. If your terminal can't find it, run `uv tool update-shell` and open a new one.
 If `gb` already means something else in your shell, use `uv run gb` from this folder instead.
 
-## Play it locally
+## Run it locally
 
 ```bash
-gb setup     # create your secrets file, then fill in the keys it lists
-gb env check # check that everything is ready
-gb up        # start the game in the background
-gb play      # open the terminal client
-gb down      # stop, and keep your data
+gb up docs   # serve the docs without any keys
+gb setup     # create deploy/.env.local
+gb env check # check settings and list missing keys
+gb up        # start the docs and set up both databases
+gb db status # see which migrations have run
 ```
 
-`gb up --attach` keeps the game in your terminal instead, where Ctrl+C stops it.
+Missing agent keys won't block these steps. `gb down` stops both the docs and Postgres and keeps your data.
 
-To work on one part, `gb watch world` runs it from source and `gb logs voice` follows its logs.
-
-## Deploy it
-
-```bash
-gb env                               # list the environments
-gb setup --target dev                # once for each environment
-gb env check --target dev            # check its settings and secrets
-gb deploy --dry-run --target dev     # see what would change
-gb deploy --all --target dev         # deploy
-gb status --target dev               # see what is running
-```
-
-Run `gb` for every command.
+**Previews only.** `gb play` (terminal on `local`), `gb watch world` and `gb deploy --dry-run --target dev`
+describe what they would do and exit with an error.
 
 ## Work on it
 

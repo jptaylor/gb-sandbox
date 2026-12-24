@@ -5,7 +5,7 @@
 # The settings are a sample taken from today's code, enough to try the CLI with.
 
 # What each part gets unless an environment below changes it. This is also the list of settings
-# that exist: a name that isn't here is treated as a typo. RULES.md says how to name one.
+# that exist: a name that isn't here is treated as a typo. cli/AGENTS.md says how to name one.
 defaults:
   world:
     GB_CAREERS: true
@@ -13,7 +13,7 @@ defaults:
     GB_RATE_LIMIT: 40/20
     GB_RESUME_GRACE_MS: 60000
   world, api: # both read these
-    GB_ENV: production # development allows world resets, and migrates at startup
+    GB_ENV: production # gb applies migrations separately with the migrating login
     GB_LOCAL_ADMIN_SESSIONS: false
   api:
     API_REQUIRE_TLS: true
@@ -75,7 +75,7 @@ local:
     url: http://localhost:7861
 
 dev:
-  database: external # any Postgres, at the address in GB_DB_OWNER_URL
+  database: external # direct owner connection in GB_DB_OWNER_URL
   world:
     host: ssh
     address: ops@dev.example.com

@@ -26,7 +26,7 @@ def test_the_name_fits_or_stays_away(
     monkeypatch: pytest.MonkeyPatch, width: int, terminal: bool, lines: int
 ) -> None:
     screen = io.StringIO()
-    console = Console(file=screen, width=width, force_terminal=terminal, soft_wrap=True)
+    console = Console(file=screen, width=width, height=24, force_terminal=terminal, soft_wrap=True)
     monkeypatch.setattr(output, "out", console)
     output.banner()
     assert len(screen.getvalue().strip().splitlines()) == lines
@@ -34,7 +34,7 @@ def test_the_name_fits_or_stays_away(
 
 def shown(monkeypatch: pytest.MonkeyPatch, width: int, terminal: bool) -> str:
     screen = io.StringIO()
-    console = Console(file=screen, width=width, force_terminal=terminal, soft_wrap=True)
+    console = Console(file=screen, width=width, height=24, force_terminal=terminal, soft_wrap=True)
     monkeypatch.setattr(output, "out", console)
     found = [["1", "Ada\tL\x1b[2J", "ada@example.com"], ["2", None, None]]
     output.rows(["id", "name\x1b[2J", "email"], found)
@@ -80,6 +80,7 @@ MOMENTS = {
 def test_ctrl_c_at_a_bad_moment_doesnt_hide_the_next_display(
     monkeypatch: pytest.MonkeyPatch, moment: str
 ) -> None:
+    monkeypatch.setenv("TERM", "xterm-256color")  # Rich needs a live terminal to redraw.
     before = signal.signal(signal.SIGINT, signal.default_int_handler)
     screen = io.StringIO()
     console = Console(file=screen, width=60, force_terminal=True)

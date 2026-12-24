@@ -3,7 +3,7 @@
 The player tells an AI agent what they want. The agent turns it into commands, and one server decides what happens.
 
 > [!WARNING] This is the agreed design
-> No part is built yet. This page is what each one is being built to do.
+> Only the first tables and placeholder tools exist. This page describes how play will work.
 
 ## The parts
 
@@ -109,11 +109,12 @@ sequenceDiagram
   participant Agent
   participant World as World server
   Player->>API: Sign in
-  API->>World: Which characters? (with a play token)
+  API->>World: List characters with play token and API token
   World-->>API: Characters
   Player->>API: Play as this one
-  API->>Agent: Start, with a play token
-  Agent->>World: Connect with the play token
+  Note over API: Check the character belongs to this account
+  API->>Agent: Start with the chosen character and play token
+  Agent->>World: Connect with play token and gateway token
   World->>API: Is this token still good?
   API-->>World: Yes
   Note over Player,World: The active session begins
@@ -175,9 +176,9 @@ ship runs out. [Tasks](/agents/tasks) has the limits.
 | Proof | Who holds it | What it allows |
 |---|---|---|
 | Sign-in | A player's client | Using the API as that account |
-| Play token | The API, which makes it, and the agent | Acting for that player. It never reaches a client |
-| `GB_GATEWAY_TOKEN` | Agents | Connecting to the world server at all. A play token is needed too |
-| `GB_API_TOKEN` | The API | Listing and creating characters, and nothing else. A play token is needed too |
+| Play token | The API, which issues it, and the agent | Identifies the player to the world server. Each caller also needs its own service token |
+| `GB_GATEWAY_TOKEN` | Agents | Acting as the chosen character with a play token |
+| `GB_API_TOKEN` | The API | Only listing and creating characters for the player identified by the play token |
 | `GB_INTROSPECTION_SECRET` | The world server | Asking the API whether a play token is still good |
 
 ## Built to change

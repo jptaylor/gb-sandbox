@@ -31,7 +31,10 @@ def page(agents: Mapping[str, Sequence[Callable[..., Any]]]) -> str:
         for tool in ToolsSchema(standard_tools=list(listed)).direct_functions:
             if tools.setdefault(tool.name, tool).function is not tool.function:
                 raise ValueError(f"Two different tools are called {tool.name}. Share one of them.")
-            users.setdefault(tool.name, []).append(agent)
+            readers = users.setdefault(tool.name, [])
+            if agent in readers:
+                raise ValueError(f"{agent} lists {tool.name} twice.")
+            readers.append(agent)
     header = ["Tool", *agents]
     rows = [
         [f"[`{name}`](#{name})", *("Yes" if agent in users[name] else "" for agent in agents)]

@@ -18,6 +18,7 @@ from typing import Annotated, Literal
 
 import typer
 from rich.table import Table
+from rich.text import Text
 
 from gb import attached, backups, checkout, compose, env_files
 from gb.databases import DATABASES, SETTINGS, migrate_password, migrating, password
@@ -27,6 +28,7 @@ from gb.hosts import HOSTS
 from gb.output import (
     Steps,
     banner,
+    clean,
     commands,
     err,
     heading,
@@ -79,19 +81,22 @@ Parts = Annotated[
 
 def confirm(env: Environment, action: str, given: str | None, always: bool = False) -> None:
     """Protected environments, and anything destructive, need the name typed out."""
-    if not (env.protected or always) or given == env.name:
+    if given == env.name:
         return
     if given is not None:
         raise ConfigError(
             f'--confirm says "{given}", but the target is {env.name}.',
             hint="Pass the same name to both.",
         )
-    if not sys.stdin.isatty():
+    if not (env.protected or always):
+        return
+    if not sys.stdin.isatty() or not (sys.stdout.isatty() or sys.stderr.isatty()):
         raise ConfigError(
             f"This will {action} on {env.name}, so it needs confirming.",
             hint=f"Add --confirm {env.name} to go ahead.",
         )
-    if typer.prompt(f'Type "{env.name}" to {action}') != env.name:
+    question = f'Type "{env.name}" to {action}'
+    if typer.prompt(question, err=not sys.stdout.isatty()) != env.name:
         raise ConfigError(
             "Names didn't match. Nothing was changed.", hint=f"Run it again and type {env.name}."
         )
@@ -101,9 +106,21 @@ def ready(config: Config, env: Environment, names: Iterable[str], own: bool = Fa
     """The chosen parts, once every secret they need is present. `own` checks the ones gb needs to
     reach their databases too."""
     parts = env.pick(names)
-    own = own and any(part.name in SETTINGS for part in parts)
-    env_files.load(env.name, parts, config.secrets_for(env.name), own)
+    values = env_files.read(env.name, config.secrets_for(env.name))
+    stored = [p.name for p in parts if own and p.name in SETTINGS]
+    env_files.load(env, parts, values, stored or None)
     return parts
+
+
+def _with_agents(
+    config: Config, env: Environment, names: list[str]
+) -> tuple[list[Part], dict[str, str], dict[str, list[str]]]:
+    """Only an agent chosen by default can be left out for missing keys."""
+    values = env_files.read(env.name, config.secrets_for(env.name))
+    waiting = {} if names else env_files.agents_without_keys(env, values)
+    parts = [p for p in env.pick(names) if p.name not in waiting]
+    stored = [p.name for p in parts if p.name in SETTINGS]
+    return parts, env_files.load(env, parts, values, stored or None), waiting
 
 
 def leave_out(env: Environment, agents: dict[str, list[str]]) -> None:
@@ -166,8 +183,8 @@ def up(
     wanted = parts or [*PARTS, compose.DOCS]
     starts: dict[str, Callable[[], bool]] = {}
     if game := [part for part in wanted if part != compose.DOCS]:
-        if stored := _up_game(game if parts else []):
-            starts[compose.POSTGRES] = lambda: _start_databases("local", stored)
+        if begin := _up_game(game if parts else []):
+            starts[compose.POSTGRES] = begin
         stub("the game" if starts or compose.DOCS in wanted else "")
         out.print()
     else:
@@ -200,15 +217,10 @@ def _start_docs() -> bool:
     return untouched
 
 
-def _start_databases(target: str, names: list[str], empty: bool = False) -> bool:
-    """Give each part its database, logins and tables, after starting Postgres if it's ours. `empty`
-    deletes what they hold first. That, and changing a protected environment, saves a backup. Also
-    says whether ours was running already."""
-    config = Config()
-    env = config.environment(target)
-    spec = database(env)
-    secrets = _own_secrets(config, env)
-    owner = spec.owner and spec.owner(secrets)
+def _start_databases(db: "Databases", names: list[str], *, empty: bool = False) -> bool:
+    """Set up the databases. Return whether local Postgres was already running."""
+    env, spec, secrets, owner = db.env, db.spec, db.secrets, db.owner
+    target = env.name
     untouched = False
 
     def address(name: str) -> str:
@@ -220,11 +232,20 @@ def _start_databases(target: str, names: list[str], empty: bool = False) -> bool
         *([SAVE] if empty or env.protected else []),
         *([delete] if empty else []),
     ]
-    with Steps(*first, *(f"Set up the {name} database" for name in names)) as steps:
+    builds = {name: f"Build {name} migrations" for name in names}
+    with Steps(
+        *builds.values(), *first, *(f"Set up the {name} database" for name in names)
+    ) as steps:
+        for name, label in builds.items():
+            with steps.run(label) as step:
+                compose.build(f"{name}-migrate", partial(setattr, step, "note"))
+                step.note = ""
         if spec.only_here:
             untouched = _start_postgres(steps)
-        if empty:
+        if empty or owner is not None:
             _check_ours(names, owner)
+        prepared = []
+        if empty:
             _check_unused(names, owner)
             with _closed(names, target, spec, owner):
                 with steps.run(SAVE) as step:
@@ -238,18 +259,17 @@ def _start_databases(target: str, names: list[str], empty: bool = False) -> bool
                         raise
         elif env.protected:
             with steps.run(SAVE) as step:
-                there = [name for name in names if compose.has_database(name, owner)]
-                for name in there:  # its logins may still have old passwords
+                prepared = [name for name in names if compose.has_database(name, owner)]
+                for name in prepared:  # the migrating login may still have its old password
                     compose.create_database(name, secrets, owner)
-                listed = [
-                    line for name in there for line in compose.list_migrations(name, address(name))
-                ]
-                waiting = any(line.startswith("waiting") for line in listed)
+                listed = [compose.list_migrations(name, address(name)) for name in prepared]
+                waiting = any(status.pending for status in listed)
                 step.note = _save(target, owner) if waiting else "nothing is waiting"
         for name in names:
             with steps.run(f"Set up the {name} database") as step:
-                compose.create_database(name, secrets, owner)
-                step.note = compose.migrate(name, address(name), partial(setattr, step, "note"))
+                if name not in prepared:
+                    compose.create_database(name, secrets, owner)
+                step.note = compose.migrate(name, address(name))
     return untouched
 
 
@@ -263,11 +283,11 @@ def _start_postgres(steps: Steps) -> bool:
 
 
 def _check_ours(names: list[str], owner: compose.Owner) -> None:
-    """Refuse to delete a database that someone else made."""
+    """Refuse to change a database that someone else made."""
     if others := compose.not_ours(names, owner):
         raise ConfigError(
-            f"gb didn't create the {' and '.join(others)} database there, so it won't delete it.",
-            hint="Look at whose it is, and rename or delete it yourself.",
+            f"gb didn't create the {' and '.join(others)} database there.",
+            hint="Check the destination and who owns that database before trying again.",
         )
 
 
@@ -314,19 +334,18 @@ def _save(target: str, owner: compose.Owner) -> str:
     return f"saved in {backups.show(backups.save(target, there, owner))}"
 
 
-def _up_game(parts: list[str]) -> list[str]:
-    """Say what would start, and return the parts whose databases really can."""
+def _up_game(parts: list[str]) -> Callable[[], bool] | None:
+    """Prepare the local database start for either terminal mode."""
     config = Config()
     env = config.environment("local")
-    waiting = {} if parts else env_files.agents_without_keys(env, config.secrets_for("local"))
-    chosen = ready(config, env, [p for p in parts or env.parts if p not in waiting], own=True)
+    chosen, values, waiting = _with_agents(config, env, parts)
     names = [part.name for part in chosen]
     heading(env, f"up {' '.join(names)}")
     leave_out(env, waiting)
     would([f"build {', '.join(names)} from this checkout"])
     stored = [name for name in names if name in SETTINGS]
-    here = bool(stored) and database(env).only_here
-    if stored and not here:  # someone else's Postgres, which `gb db migrate` sets up
+    spec = database(env) if stored else None
+    if spec and not spec.only_here:  # someone else's Postgres, which `gb db migrate` sets up
         would([MIGRATE])
         would([f"migrate the {name} database as {migrating(name)}" for name in stored])
     if "api" in names:
@@ -334,7 +353,9 @@ def _up_game(parts: list[str]) -> list[str]:
     would([f"start {', '.join(names)}"])
     if "world" in names:
         would(["create the first world if there isn't one"])
-    return stored if here else []
+    if spec and spec.only_here:
+        return partial(_start_databases, Databases(env, spec, values, None), stored)
+    return None
 
 
 @app.command(rich_help_panel=RUN)
@@ -350,7 +371,7 @@ def down() -> None:
 
 @app.command(rich_help_panel=RUN)
 def watch(part: Annotated[str, typer.Argument(help=f"One of {', '.join(PARTS)}.")]) -> None:
-    """Run one part from source and restart it when code changes."""
+    """Preview running one part from source and restarting it when code changes."""
     config = Config()
     env = config.environment("local", from_source=part)
     ready(config, env, [part], own=True)
@@ -372,7 +393,7 @@ def play(
     ] = "terminal",
     target: Target = "local",
 ) -> None:
-    """Start a client on this machine, connected to any environment."""
+    """Preview starting a client. Terminal play is local only. Web play can use any target."""
     env = Config().environment(target)
     if client == "terminal" and "text" not in env.parts:
         raise ConfigError(
@@ -437,7 +458,7 @@ def env_show(parts: Parts = None, target: Target = "local") -> None:
         for name, item in part.settings.items():
             value = str(item.value).lower() if isinstance(item.value, bool) else str(item.value)
             source = "[dim]default[/]" if item.source == "default" else f"[cyan]{item.source}[/]"
-            table.add_row("  " + name, value, source)
+            table.add_row("  " + name, Text(value), source)
         for name in part.secrets:
             state = "[green]set, hidden[/]" if held.get(name) else "[red]missing[/]"
             table.add_row("  " + name, state, "[dim]secret[/]")
@@ -469,10 +490,7 @@ def env_check(target: Target = "local") -> None:
     env = config.environment(target)
     heading(env, "env check")
     mark("done", "deploy/environments.yaml")
-    known_secrets = config.secrets_for(target)
-    waiting = env_files.agents_without_keys(env, known_secrets)
-    parts = [part for name, part in env.parts.items() if name not in waiting]
-    values = env_files.load(target, parts, known_secrets, own=True)
+    parts, values, waiting = _with_agents(config, env, [])
     mark("done", env_files.show(env_files.path_for(target)))
     leave_out(env, waiting)
     for part in parts:
@@ -551,7 +569,7 @@ def deploy(
     ] = False,
     confirm_target: Confirm = None,
 ) -> None:
-    """Deploy one or more parts at the versions in environments.yaml."""
+    """Preview deploying one or more parts at the versions in environments.yaml."""
     if parts and everything:
         raise ConfigError(
             "Parts and --all can't go together.", hint="Name the parts to deploy, or pass --all."
@@ -625,23 +643,32 @@ def call(
         raise ConfigError(f"The input isn't valid JSON: {error}.", hint=EXAMPLE) from None
     if not isinstance(value, dict):
         raise ConfigError("The input isn't a JSON object.", hint=EXAMPLE)
-    _operate(target, f"call {name}", [f"send {name} to the world server"], confirm_target)
+    config = Config()
+    env = config.environment(target)
+    ready(config, env, ["world", "api"])
+    confirm(env, f"run call {name}", confirm_target)
+    heading(env, f"call {name}")
+    would([f"send {name} to the world server"])
+    stub()
 
 
 @db.command("status")
 def db_status(target: Target = "local") -> None:
     """Show which migrations each database has had, and which are waiting. Changes nothing, and
     fails if one it has had was edited. Works today."""
-    look = _look(target, "db status")
+    look = _look(target, "db status", SETTINGS)
     for name in SETTINGS:
         out.print(f"[bold]{name}[/] database")
         if not compose.has_database(name, look.owner):
             mark("needs you", f"not created yet. Create it with: {look.create(name)}")
             continue
+        compose.build(f"{name}-migrate", lambda line: None)
         with look.passwords(name):
             listed = compose.list_migrations(name, look.address(name))
-        for line in listed:
-            mark("done" if line.startswith("applied") else "waiting", line)
+        for file in listed.applied:
+            mark("done", f"applied  {file}")
+        for file in listed.pending:
+            mark("waiting", f"waiting  {file}")
 
 
 @db.command("sql")
@@ -654,8 +681,8 @@ def db_sql(
 ) -> None:
     """Run one query that can only read, and show what it finds. Works today.
 
-    A plain query hides passwords and sign-in tokens, but not other personal details."""
-    look = _look(target, "db sql")
+    Only direct password and sign-in token columns are masked. Errors can show secrets."""
+    look = _look(target, "db sql", [name])
     if not compose.has_database(name, look.owner):
         raise ConfigError(
             f"The {name} database isn't created yet.", hint=f"Create it with: {look.create(name)}"
@@ -673,21 +700,16 @@ def db_migrate(
     target: Target = "local",
     confirm_target: Confirm = None,
 ) -> None:
-    """Create any missing databases and logins, and apply new migrations. On a protected environment
-    it saves a backup first. `gb up` does this too, and so will deploying the world or API. Works
-    today."""
-    env = Config().environment(target)
-    database(env)  # before asking anything
-    confirm(env, "migrate the databases", confirm_target)
-    heading(env, "db migrate")
-    _start_databases(target, list(SETTINGS))
+    """Create missing databases and logins, set existing passwords from the secrets file and
+    apply new migrations. Protected targets save a backup before applying pending SQL."""
+    _write(target, list(SETTINGS), confirm_target, reset=False)
 
 
 @db.command("backup")
 def db_backup(target: Target = "local") -> None:
     """Save a copy of both databases in backups/ on this machine. It holds players' personal
     details, so look after it. Works today."""
-    look = _look(target, "db backup")
+    look = _look(target, "db backup", [])
     there = _ours(look.owner)
     others = [name for name in SETTINGS if name not in there]
     theirs = [name for name in others if compose.has_database(name, look.owner)]
@@ -715,21 +737,20 @@ def db_restore(
     target: Target = "local",
     confirm_target: Confirm = None,
 ) -> None:
-    """Replace the databases with a backup. Always asks first, saves a backup of what's there, and
-    changes nothing if it fails. The world comes back in maintenance mode. Works today."""
+    """Save a backup and replace the selected databases after confirmation. Restore sets login
+    passwords from the secrets file. The world comes back in maintenance mode. Works today."""
     config = Config()
     env = config.environment(target)
-    spec = database(env)  # this and the next before asking anything
     files = backups.find(backup)
+    dest = _credentials(config, env, files, migrating=True)
+    spec, secrets, owner = dest.spec, dest.secrets, dest.owner
     parts = " and ".join(files)
+    dest.show(f"db restore {backup}", parts)
     confirm(env, f"replace the {parts} data with {backup}", confirm_target, always=True)
-    secrets = _own_secrets(config, env)
-    owner = spec.owner and spec.owner(secrets)
     names = {name: (f"{name}_loading", f"{name}_replaced") for name in files}
     loading = [new for new, _ in names.values()]
     spare = [name for pair in names.values() for name in pair]
     load, swap = f"Load the {parts} data", "Put it in place"
-    heading(env, f"db restore {backup}")
     with Steps(*(["Start Postgres"] if spec.only_here else []), SAVE, load, swap) as steps:
         if spec.only_here:
             _start_postgres(steps)
@@ -798,36 +819,51 @@ def db_reset(
     target: Target = "local",
     confirm_target: Confirm = None,
 ) -> None:
-    """Delete all data and start again, or only the world's. Always asks first, saves a backup, and
-    never runs on a protected environment. Works today."""
-    env = Config().environment(target)
-    if env.protected:
+    """Save a backup and reset both databases or just the world. Refuses protected targets.
+    Otherwise confirm at the prompt or with --confirm. Works today."""
+    _write(target, [part] if part else list(SETTINGS), confirm_target, reset=True)
+
+
+def _write(target: str, names: list[str], given: str | None, *, reset: bool) -> None:
+    config = Config()
+    env = config.environment(target)
+    if reset and env.protected:
         raise ConfigError(
             f"{target} is protected, so its data can't be reset.",
             hint="Reset another environment with --target.",
         )
-    database(env)  # before asking anything
-    names = [part] if part else list(SETTINGS)
-    confirm(env, f"delete the {' and '.join(names)} data", confirm_target, always=True)
-    heading(env, f"db reset {part or ''}".rstrip())
-    _start_databases(target, names, empty=True)
+    dest = _credentials(config, env, names, migrating=True)
+    selected = " and ".join(names)
+    command = "db reset" if reset else "db migrate"
+    if reset and len(names) == 1:
+        command += f" {names[0]}"
+    dest.show(command, selected)
+    action = f"delete the {selected} data" if reset else "migrate the databases"
+    confirm(env, action, given, always=reset)
+    _start_databases(dest, names, empty=reset)
 
 
 @dataclass(frozen=True)
-class Look:
-    """What it takes to read an environment's databases. It signs in as the parts do, which can't
-    change how a database is built."""
+class Databases:
+    """One destination, resolved before confirmation and reused throughout the command."""
 
-    target: str
+    env: Environment
     spec: Database
     secrets: Mapping[str, str]
     owner: compose.Owner
+
+    def show(self, command: str, selected: str) -> None:
+        if self.owner and not self.spec.only_here:
+            host = clean(self.owner["PGHOST"])
+            place = f"[{host}]" if ":" in host else host
+            command += f" · {place}:{self.owner['PGPORT']} · {selected}"
+        heading(self.env, command)
 
     def address(self, name: str) -> str:
         return self.spec.address(name, name, self.secrets[password(name)], self.secrets, True)
 
     def create(self, *names: str) -> str:
-        return _creates(self.target, self.spec, *names)
+        return _creates(self.env.name, self.spec, *names)
 
     @contextmanager
     def passwords(self, name: str) -> Iterator[None]:
@@ -837,56 +873,40 @@ class Look:
             yield
         except ConfigError as error:
             if any("password authentication failed" in line for line in error.log):
-                file = env_files.show(env_files.path_for(self.target))
+                file = env_files.show(env_files.path_for(self.env.name))
                 error.title = f"The {name} database has other passwords than {file}."
-                again = f"gb db migrate --target {self.target}"
-                error.hint = f"Give it the ones in that file with: {again}"
+                again = f"gb db migrate --target {self.env.name}"
+                error.hint = (
+                    f"Check the destination and recover the intended {file} first. "
+                    f"To set existing passwords even with no pending SQL, run: {again}"
+                )
             elif any("permission denied for database" in line for line in error.log):
                 error.title = f"The {name} database is closed. A restore or reset closes it."
                 error.hint = f"Wait if one is running. If it was cut off, use: {self.create(name)}"
             raise
 
 
-def _look(target: str, action: str) -> Look:
+def _look(target: str, action: str, names: Iterable[str]) -> Databases:
     config = Config()
     env = config.environment(target)
-    spec = database(env)
-    secrets = _own_secrets(config, env)
+    dest = _credentials(config, env, names, migrating=False)
     heading(env, action)
-    if spec.only_here:
+    if dest.spec.only_here:
         found = compose.container(compose.POSTGRES)
         if not found or not found.healthy:
             again = compose.SERVICES[compose.POSTGRES]
             raise ConfigError("Postgres isn't running.", hint=f"Start it with: gb up {again}")
-    return Look(target, spec, secrets, spec.owner and spec.owner(secrets))
+    return dest
 
 
-def _own_secrets(config: Config, env: Environment) -> dict[str, str]:
-    """Only the ones `gb` needs to reach the databases."""
-    secrets = env_files.load(env.name, [], config.secrets_for(env.name), own=True)
-    if owner := database(env).owner:
-        with env_files.checking_the_address(env):
-            owner(secrets)
-    return secrets
-
-
-def _operate(
-    target: str,
-    title: str,
-    steps: list[str],
-    confirmed: str | None = None,
-    *,
-    reads: bool = False,
-    destructive: bool = False,
-) -> None:
-    config = Config()
-    env = config.environment(target)
-    ready(config, env, ["world", "api"])
-    if not reads:
-        confirm(env, f"run {title}", confirmed, always=destructive)
-    heading(env, title)
-    would(steps)
-    stub()
+def _credentials(
+    config: Config, env: Environment, names: Iterable[str], *, migrating: bool
+) -> Databases:
+    spec = database(env)
+    values = env_files.read(env.name, config.secrets_for(env.name))
+    secrets = env_files.load(env, [], values, names, migrating=migrating)
+    with env_files.checking_the_address(env):
+        return Databases(env, spec, secrets, spec.owner and spec.owner(secrets))
 
 
 def main() -> None:

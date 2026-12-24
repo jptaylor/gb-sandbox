@@ -19,9 +19,11 @@ you want, and the agent picks it.
 ## How they fit together
 
 1. **Plan.** Work that needs decisions, or more than one pull request, starts with a plan you agree to.
-2. **Build.** The agent follows the plan and `RULES.md`.
-3. **Review.** Before every push, an agent that didn't write the change reviews it.
-4. **Ship.** The agent opens the pull request and watches its checks. It merges only when you ask.
+2. **Build.** The agent follows the applicable guides and runs checks relevant to the change.
+3. **Ship.** When asked to push, it opens a pull request and watches the full checks. It merges only on request.
+
+Ask for an independent review at any time, even before opening a pull request. The reviewer only makes fixes if
+you ask.
 
 ## Add or change one
 

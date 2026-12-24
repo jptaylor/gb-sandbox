@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, afterEach, before, beforeEach, test } from "node:test";
@@ -72,8 +72,13 @@ for (const [part, table] of Object.entries(PARTS)) {
   const ours = join(SERVERS, part, "migrations");
 
   test(`an empty database gets the ${part}'s tables, once`, async () => {
-    assert.ok((await migrate(sql, ours)).includes("0000_init.sql"));
+    const journal = await readFile(join(ours, "meta/_journal.json"), "utf8");
+    const { entries }: { entries: { tag: string }[] } = JSON.parse(journal);
+    const applied = await migrate(sql, ours);
+    assert.deepEqual(applied, entries.map(({ tag }) => `${tag}.sql`));
+    assert.ok(applied.includes("0000_init.sql"));
     assert.ok((await tables()).includes(table));
+    if (part === "world") await sql`SELECT maintenance, game_time FROM game LIMIT 0`;
     assert.deepEqual(await migrate(sql, ours), []);
   });
 

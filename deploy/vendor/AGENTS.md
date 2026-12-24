@@ -18,14 +18,6 @@ scripts it needs. `gb` doesn't set them up. It only needs the settings and secre
 
 ## Move a database
 
-From one Postgres to another, without losing anything. **Don't start yet.** `gb` can't deploy, so nothing would give the
-running parts their new address. Before it can, settle how to check the data before players return.
-
-1. Set up the new place with its guide, but stop before the step that writes its address.
-2. Stop the world and API containers on their server, so that nothing changes after the backup. `gb` has no command
-   for that.
-3. Run `gb db backup --target <name>`.
-4. Write the new address with the command in the new vendor's guide. It must keep the old one as a comment.
-5. Run `gb db restore <backup> --target <name>`. It creates the databases and logins first. Then deploy both
-   parts again, because the old containers keep the old address. Check the data is there with `gb db sql`.
-6. Delete the old database, and its commented address, only when the user says so.
+**Don't start yet.** Deployment is still a preview. A move must stop writes before backup,
+keep the old address as a comment in the secrets file, restart both parts and verify the data before players
+return. Agree how to verify it first. Keep the old database and address until the user approves removal.

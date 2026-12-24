@@ -1,12 +1,11 @@
 ---
 name: review-changes
-description: Reviews work in this repository. Use when the user asks for a review of their work, a branch, a commit or a pull request, however they word it ("review this", "check my work", "is this ready?"), and before every push.
+description: Reviews work in this repository. Use when the user asks for a review of their work, a branch, a commit or a pull request, however they word it ("review this", "check my work", "is this ready?").
 ---
 
 # Review changes
 
-For any coding agent. A review changes nothing: fix findings only when the user asks, or when you are getting a
-branch ready to push.
+Review only when asked. Report findings without opening a pull request or making edits unless requested.
 
 ## Set up
 
@@ -15,8 +14,8 @@ branch ready to push.
 2. **Pin what to review.** Use what the user named. Otherwise take everything since the branch left
    `origin/main`: commits, uncommitted edits and new files. Check that the starting point exists and the diff
    isn't empty. Say what you reviewed.
-3. **Read** `RULES.md` and the `AGENTS.md` of every folder in the change. Find what the work was asked to do: a
-   plan in `plans/`, the pull request, the commit messages or the user's words.
+3. **Read** the root and applicable folder guides. Find the request in the user's words, a plan, the pull
+   request or the commits.
 
 ## Review in three passes
 
@@ -30,17 +29,11 @@ it, in other folders too. Look for what breaks there, errors that get lost, odd 
 that looks done but works differently. Quote the line it departs from. Skip this if you can't find what was
 asked, and say so.
 
-**3. Does it follow our rules?** Check every rule in `RULES.md`. Nothing else checks these either:
+**3. Does it follow our rules?** Check the applicable guides and required approvals. Look for mistakes
+the checks miss, such as a game rule in a prompt, a deadline kept only in memory, a forbidden import,
+an obsolete guide or a missing changelog note.
 
-- A guide that names something that doesn't exist, that the change made untrue, or that repeats another guide.
-- A plan added to Git, or not named `<YYYY-MM-DD>-<feature>.md`.
-- A folder that imports something the table in `AGENTS.md` doesn't list.
-- A change players or operators would notice, with no note in `changelog/`.
-- Credit to an AI in a commit message or pull request.
-
-Then look for signs of poor design: a name that doesn't say what a thing does, the same logic twice, one change
-scattered over many files, a layer that only passes calls on, or flexibility nobody needs yet. These are always
-nits, and a rule in `RULES.md` beats them.
+Flag needless duplication, pass-through layers and speculative flexibility as nits unless they break a rule.
 
 Leave out formatting, lint and failing tests, which the checks cover.
 

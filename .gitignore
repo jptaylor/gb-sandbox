@@ -1,7 +1,7 @@
 # Secrets. `setup` writes these next to deploy/environments.yaml.
 .env
 .env.*
-!.env.example
+!/clients/*/.env.example
 
 # Copies of the databases, which hold personal details.
 /backups/

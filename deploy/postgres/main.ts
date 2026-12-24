@@ -16,9 +16,7 @@ try {
     await sql`SET statement_timeout = '30s'`;
     console.log(JSON.stringify(await query(sql, process.env.GB_QUERY ?? "")));
   } else if (process.argv[2] === "status") {
-    const { applied, pending } = await status(sql, folder);
-    for (const name of applied) console.log(`applied  ${name}`);
-    for (const name of pending) console.log(`waiting  ${name}`);
+    console.log(JSON.stringify(await status(sql, folder)));
   } else {
     const applied = await migrate(sql, folder);
     console.log(applied.length ? `applied ${applied.join(", ")}` : "no new migrations");
