@@ -13,6 +13,7 @@ scripts it needs. `gb` doesn't know about them. It only needs the settings and s
 | Folder | For |
 |---|---|
 | `neon` | The databases. What we recommend for `dev` and `prod` |
+| `pipecat-cloud` | The voice agent on `dev` and `prod` |
 
 ## Move a database
 

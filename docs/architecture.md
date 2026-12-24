@@ -84,7 +84,7 @@ flowchart TB
   world -- "Postgres" --> worlddb
 ```
 
-On `local`, HTTPS is plain HTTP, and WebSockets aren't encrypted.
+On `local`, HTTPS is plain HTTP, WebSockets aren't encrypted, and the CLI goes through Docker instead of SSH.
 
 ## Real-time transport
 
