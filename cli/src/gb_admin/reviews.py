@@ -52,9 +52,9 @@ def ask(start: str, end: str, root: Path = ROOT) -> list[Finding]:
     command = ["claude", "-p", prompt, "--output-format", "json"]
     # Anything that would need permission is refused, so it can only read the copy it is given.
     command += ["--permission-mode", "dontAsk", "--allowedTools", "Skill"]
-    # Everyone gets the same reviewer, whatever they have added to their own Claude. So the sign-in
-    # comes from `claude auth login` or the environment, not from someone's own settings file.
-    command += ["--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
+    # No settings are loaded, so neither the branch under review nor someone's own Claude can change
+    # the reviewer. The sign-in comes from `claude auth login` or the environment.
+    command += ["--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]
     # Git points a hook at this checkout. Claude's desktop app asks for findings in another form.
     ours = ("GIT_", "CLAUDE_CODE_REPORT_FINDINGS")
     env = {name: value for name, value in os.environ.items() if not name.startswith(ours)}
@@ -112,7 +112,7 @@ def pushed(lines: Iterable[str]) -> list[str]:
     """The commits a push puts on branches, from what Git tells its hook."""
     found = []
     for line in lines:
-        _, commit, target, _ = line.split()
+        _, commit, target, _ = line.rsplit(maxsplit=3)
         if commit.strip("0") and target.startswith("refs/heads/"):  # zeros delete a branch
             found.append(commit)
     return list(dict.fromkeys(found))
@@ -120,20 +120,18 @@ def pushed(lines: Iterable[str]) -> list[str]:
 
 def waiting(commit: str, root: Path = ROOT) -> str | None:
     """Where the work nobody has reviewed starts, or None when all of it has passed."""
-    passed = set(_record(root).read_text().split()) if _record(root).exists() else set()
-    if _tree(commit, root) in passed:
+    passed = set(_record(root).read_text().splitlines()) if _record(root).exists() else set()
+    base = _base(commit, root)
+    if f"{base} {_tree(commit, root)}" in passed:
         return None
     if not run("git", "branch", "--remotes", "--list", MAIN, cwd=root):
         raise ConfigError(f"There is no {MAIN} to compare with.", hint="Run: git fetch origin main")
-    try:
-        base = run("git", "merge-base", MAIN, commit, cwd=root)
-    except ConfigError as error:
-        title = f"This shares no history with {MAIN}, so there is no change to review."
-        raise ConfigError(title, error.problems) from None
+    if not base:
+        raise ConfigError(f"This shares no history with {MAIN}, so there is no change to review.")
     history = ["git", "log", "--first-parent", "--format=%H %T %P", f"{base}..{commit}"]
     for line in run(*history, cwd=root).splitlines():
         sha, tree, *parents = line.split()
-        if tree in passed:
+        if f"{base} {tree}" in passed:
             return sha
         if len(parents) > 1:
             break  # a merge can break what passed before it, so look at the whole branch again
@@ -148,9 +146,17 @@ def files(start: str, end: str, root: Path = ROOT) -> list[str]:
 
 
 def remember(commit: str, root: Path = ROOT) -> None:
-    """Record what passed by its content, so rewording a commit doesn't review it again."""
+    """Record what passed by its content and where it left main. Rewording a commit doesn't have it
+    reviewed again, but going back to old code on top of newer work does."""
     with _record(root).open("a") as file:
-        file.write(_tree(commit, root) + "\n")
+        file.write(f"{_base(commit, root)} {_tree(commit, root)}\n")
+
+
+def _base(commit: str, root: Path) -> str:
+    try:
+        return run("git", "merge-base", MAIN, commit, cwd=root)
+    except ConfigError:
+        return ""
 
 
 def _tree(commit: str, root: Path) -> str:

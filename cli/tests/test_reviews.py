@@ -47,7 +47,7 @@ def test_only_branches_are_reviewed() -> None:
         f"refs/heads/topic {a} refs/heads/topic {b}\n",
         f"(delete) {gone} refs/heads/old {b}\n",
         f"refs/heads/topic {b} refs/tags/v1.0.0 {gone}\n",
-        f"refs/tags/v0.9.0 {c} refs/heads/hotfix {gone}\n",
+        f"HEAD@{{2 days ago}} {c} refs/heads/hotfix {gone}\n",
     ]
     assert reviews.pushed(push) == [a, c]
 
@@ -82,6 +82,14 @@ def test_a_merge_is_reviewed_with_the_whole_branch(here: Repo) -> None:
     here.git("switch", "-q", "topic")
     here.git("merge", "-q", "--no-edit", "main")
     assert reviews.waiting(here.git("rev-parse", "HEAD"), here.root) == main
+
+
+def test_undoing_merged_work_is_reviewed(here: Repo) -> None:
+    second = here.commit("second")
+    reviews.remember(second, here.root)
+    third = here.commit("third")
+    here.git("update-ref", "refs/remotes/origin/main", third)
+    assert reviews.waiting(here.commit("second"), here.root) == third
 
 
 def test_guides_alone_are_not_reviewed(here: Repo) -> None:
