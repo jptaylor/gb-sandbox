@@ -114,23 +114,23 @@ This is why nobody ever hears of something that a crash could undo.
 
 ## The heartbeat
 
-The world server keeps the game's only clock, the **heartbeat**. A jump, a combat round and a task's lease all work the
-same way:
+A jump, a combat round and salvage expiring all work the same way:
 
 1. A command starts something that takes time. The world server saves when it is due, along with the change.
 2. When that moment comes, the heartbeat makes it happen and saves the result.
-3. The world server tells every agent that may know. Nobody has to ask.
+3. The world server tells every agent that may know.
 
-This matters more than anything else here, because the first game had no such clock:
+This matters a great deal, because the first game had no such clock:
 
 | The first game | Now |
 |---|---|
 | A scheduled job called the server every 5 seconds to look for finished combat rounds | A round ends when it is due |
-| Each jump held a request open until the ship arrived | The arrival is saved, and survives a restart |
+| Each jump held a request open until the ship arrived | The world server finishes the jump itself, even after a restart |
 | Agents kept asking for new events | Agents are told |
 
 One clock can also be stopped. Freeze the heartbeat and the whole world waits, then carries on from the same moment.
-Each feature that takes time has to work with that, and is tested for it.
+Each feature that takes time has to work with that, and is tested for it. Task leases run on real time instead, because
+they are there to notice an agent that crashed.
 
 > [!NOTE] TODO
 > How it beats, at a fixed rate or by waking for whatever is due next, gets settled when the world server is built.

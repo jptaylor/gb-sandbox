@@ -14,7 +14,7 @@ every rule, and report each break with the rule's name and the line.
 |---|---|
 | A game rule, such as how many corp ships a member can have | One place in `server/world`. Everyone else asks the world server |
 | Part of the protocol, such as the largest message | `packages/protocol` |
-| It differs by environment, more than one folder uses it, or whoever runs the game would tune it, such as tick speed | `deploy/environments.yaml` |
+| It differs by environment, more than one folder uses it, or whoever runs the game would tune it, such as how long a task can run | `deploy/environments.yaml` |
 | Several files in one folder use it | One place in that folder |
 | Only one file uses it | That file |
 
@@ -50,18 +50,19 @@ copying it: to `agents/shared` for agents, `packages/sdk` for Python that talks 
 
 - Look for: a function that does the same job as another under a different name.
 
-**Game state changes only through commands and the heartbeat.** That goes for operators too: use `gb call`, not the
-database.
+**Game state changes only through commands, the heartbeat and lost connections.** Operators use commands too: `gb call`,
+not the database.
 
 **Only the heartbeat moves game time.** It belongs to the world server. Anything that takes time saves when it is due,
-in game time, with the thing it belongs to. The heartbeat acts on it, then everyone who may know is told. Real time is
-only for the outside world, such as sign-ins, lost connections and logs.
+in game time, with the thing it belongs to. The current game time is saved too. The heartbeat acts on it, then everyone
+who may know is told. Real time is only for the world outside the game: sign-ins, connections, task leases and limits,
+and logs.
 
 - Look for: the system clock, a sleep, a timer or a cron job used for something in the game, a due time kept only in
   memory, or a loop in any part that asks whether something has happened yet.
 
 **Anything that takes time must survive the heartbeat stopping.** It can freeze for maintenance or a restart, then carry
-on. Say in the feature's plan what that does to it, and test it.
+on. Say in the plan or pull request what that does to it, and test it.
 
 **Voice and text never cater for each other.** `agents/shared` holds only what both use unchanged. If shared
 code starts needing to know which agent it is in, split it completely.
