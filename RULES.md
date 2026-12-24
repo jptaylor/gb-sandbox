@@ -86,11 +86,11 @@ do without it.
 **Ask before anything that's hard to undo:** deleting or rewriting stored data, or a protocol change that
 isn't an optional addition.
 
+Say in the commit message that the user agreed. When you review and can't see that they did, report it.
+
 **Ask before loading the user's machine,** such as with busy loops, stress tests or a suite run over and over.
 They are working on it too. Say why it's needed, how much it will use and for how long. Give anything you start
 its own time limit, and check that it's gone before you finish.
-
-Say in the commit message that the user agreed. When you review and can't see that they did, report it.
 
 ## Finishing well
 

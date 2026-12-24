@@ -73,12 +73,8 @@ class Environment:
     def pick(self, names: Iterable[str]) -> list[Part]:
         """The named parts in deploy order, or all of them when none are named."""
         wanted = list(names) or list(self.parts)
+        known(wanted, PARTS)
         for name in wanted:
-            if name not in PARTS:
-                raise ConfigError(
-                    f'There is no part called "{name}".{closest(name, PARTS)}',
-                    hint=f"Choose from {', '.join(PARTS)}.",
-                )
             if name not in self.parts:
                 raise ConfigError(
                     f"{self.name} doesn't run {name}.",
@@ -115,6 +111,16 @@ class _Loader(yaml.SafeLoader):
 def parts_in(group: object) -> tuple[str, ...]:
     """The parts a group of defaults is for: one, or several with commas."""
     return tuple(name.strip() for name in str(group).split(","))
+
+
+def known(names: Iterable[str], choices: tuple[str, ...]) -> None:
+    """Refuse a part that doesn't exist, and say what does."""
+    for name in names:
+        if name not in choices:
+            raise ConfigError(
+                f'There is no part called "{name}".{closest(name, choices)}',
+                hint=f"Choose from {', '.join(choices)}.",
+            )
 
 
 def closest(name: object, options: Iterable[str]) -> str:
