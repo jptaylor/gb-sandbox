@@ -47,7 +47,8 @@ $ gb setup [OPTIONS]
 
 Build and start the game and its docs, in the background. Only the docs work today.
 
-Name parts to start only those. Parts that already run are left alone.
+Name parts to start only those. Parts that already run are left alone, and agents without their
+keys are left out.
 
 **Usage**:
 
@@ -270,6 +271,8 @@ $ gb env show [OPTIONS] [[PART]...]...
 ### `gb env check`
 
 Check an environment is ready: its settings and secrets. Doesn&#x27;t reach the hosts yet.
+
+An agent without its keys is only a warning, since the rest runs without it.
 
 **Usage**:
 

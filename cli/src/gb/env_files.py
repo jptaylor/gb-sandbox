@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from gb.databases import DATABASES, SETTINGS, password
-from gb.environments import OWN, ROOT, ConfigError, Environment, Part, Secret, closest
+from gb.environments import AGENTS, OWN, ROOT, ConfigError, Environment, Part, Secret, closest
 
 LINE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)")
 
@@ -88,6 +88,18 @@ def load(
             hint=f"Fill them in, then check with: gb env check --target {env}",
         )
     return {name: values[name] for name in needed}
+
+
+def agents_without_keys(env: Environment, known: Mapping[str, Secret]) -> dict[str, list[str]]:
+    """The agents that can't start yet, and the secrets each still needs. Nothing else needs them,
+    so they never hold up the rest."""
+    values = read(env.name, known)
+    lacking = {
+        name: [secret for secret in part.secrets if not values.get(secret)]
+        for name, part in env.parts.items()
+        if name in AGENTS
+    }
+    return {name: secrets for name, secrets in lacking.items() if secrets}
 
 
 def variables(env: Environment, part: Part, values: Mapping[str, str]) -> dict[str, str]:

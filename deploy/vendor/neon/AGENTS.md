@@ -33,7 +33,8 @@ password in your conversation.
    ```
 
 4. Run `gb setup --target <name>`. It adds the login passwords, and leaves the address alone.
-5. Run `gb env check --target <name>`. It fails until every other secret is filled in too, and it can't connect yet.
+5. Run `gb env check --target <name>`. It fails until every other secret is filled in too, apart from
+   the agents' keys, which it only warns about. It can't connect yet.
 
 ## TODO
 

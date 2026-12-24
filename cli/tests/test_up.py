@@ -8,7 +8,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from pathlib import Path
 
@@ -16,7 +16,7 @@ import pytest
 from typer.testing import CliRunner, Result
 
 from gb import attached, env_files
-from gb.environments import ConfigError
+from gb.environments import Config, ConfigError
 from gb.main import app
 
 CTRL_C = b"\x03"
@@ -68,7 +68,16 @@ def docker(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Docker:
     monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
     monkeypatch.setenv("FAKE_DOCKER", str(tmp_path))
     monkeypatch.setattr(env_files, "path_for", lambda name: tmp_path / f".env.{name}")
+    monkeypatch.setattr(env_files, "show", lambda path: path.name)
     return Docker(tmp_path)
+
+
+def fill_in(docker: Docker, *, without: Iterable[str] = ()) -> None:
+    """Give `local` a value for every secret but these."""
+    names = [name for name in Config().secrets_for("local") if name not in without]
+    file = docker.home / ".env.local"
+    file.write_text("".join(f"{name}=x\n" for name in names))
+    file.chmod(0o600)
 
 
 def gb(*args: str) -> Result:
@@ -153,14 +162,34 @@ def test_docs_that_already_run_are_left_alone(docker: Docker) -> None:
     assert ["--force-recreate" in line for line in starts] == [True, False]
 
 
-def test_naming_a_part_leaves_the_docs_alone(
-    docker: Docker, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(env_files, "load", lambda *args, **kwargs: {})
+def test_naming_a_part_leaves_the_docs_alone(docker: Docker) -> None:
+    fill_in(docker)
     assert gb("up", "world").exit_code == 1  # nothing ran, so it mustn't look like it did
     assert docker.calls == []
     assert gb("up").exit_code == 0
     assert docker.state == "running"
+
+
+def test_agents_without_keys_hold_up_nothing_else(docker: Docker) -> None:
+    fill_in(docker, without=["DEEPGRAM_API_KEY"])  # which only voice uses
+    result = gb("up")
+    assert result.exit_code == 0
+    assert "voice won't start until you fill in DEEPGRAM_API_KEY" in result.output
+    assert "would start world, api, text" in result.output
+    assert gb("env", "check").exit_code == 0
+
+
+def test_an_agent_you_name_needs_its_keys(docker: Docker) -> None:
+    fill_in(docker, without=["DEEPGRAM_API_KEY"])
+    error = gb("up", "world", "voice").exception
+    assert isinstance(error, ConfigError)
+    assert error.problems == ("DEEPGRAM_API_KEY is empty (needed by voice)",)
+
+
+def test_everything_else_still_needs_its_secrets(docker: Docker) -> None:
+    fill_in(docker, without=["GB_DB_WORLD_PASSWORD"])
+    assert isinstance(gb("up").exception, ConfigError)
+    assert isinstance(gb("env", "check").exception, ConfigError)
 
 
 def test_down_keeps_data(docker: Docker) -> None:

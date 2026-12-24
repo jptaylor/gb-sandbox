@@ -39,6 +39,8 @@ gb env check
 from [OpenAI](https://platform.openai.com/api-keys) and [Deepgram](https://console.deepgram.com). `gb env check` says
 whether anything is missing.
 
+Only the agents need those keys. Without them, `gb up` starts everything else and tells you which agents it left out.
+
 ## Play
 
 ```bash
