@@ -28,9 +28,16 @@ type Scalar = str | int | float | bool
 class ConfigError(Exception):
     """Something to fix, with every problem found rather than only the first."""
 
-    def __init__(self, title: str, problems: Iterable[str] = (), hint: str = ""):
+    def __init__(
+        self,
+        title: str,
+        problems: Iterable[str] = (),
+        hint: str = "",
+        log: Iterable[str] = (),  # the last lines of whatever failed
+    ):
         super().__init__(title)
         self.title, self.problems, self.hint = title, tuple(problems), hint
+        self.log = tuple(log)
 
 
 @dataclass(frozen=True)

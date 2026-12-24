@@ -49,7 +49,7 @@ The API starts it with a play token. It also gets the [task limits](/agents/task
 | `DEEPGRAM_API_KEY` | Speech |
 | `GB_GATEWAY_TOKEN` | Connecting to the world server |
 
-`gb config voice` shows every value.
+`gb env show voice` shows every value.
 
 ## TODO
 

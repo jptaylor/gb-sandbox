@@ -1,0 +1,69 @@
+"""What each command promises to whoever runs it, before the game exists."""
+
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from gb import env_files
+from gb.environments import ConfigError
+from gb.main import app
+
+
+@pytest.fixture(autouse=True)
+def every_secret(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(env_files, "path_for", lambda name: tmp_path / f".env.{name}")
+    monkeypatch.setattr(env_files, "load", lambda *args, **kwargs: {})
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "watch world",
+        "play",
+        "play web --target dev",
+        "status",
+        "logs world",
+        "logs --target dev",
+        "tui",
+        "tui --target dev",
+        "deploy --dry-run --target dev",
+        "deploy --all --target dev",
+        "deploy world --target prod --confirm prod",
+        "rollback world --target dev",
+        "call admin.server.stats",
+        "db migrate",
+    ],
+)
+def test_a_stub_never_looks_like_a_success(command: str) -> None:
+    result = CliRunner().invoke(app, command.split())
+    assert result.exit_code == 1
+    assert "isn't built yet" in result.output
+    assert not isinstance(result.exception, ConfigError)
+
+
+@pytest.mark.parametrize("command", ["deploy --all", "deploy --dry-run", "rollback world"])
+def test_a_deploy_needs_a_target(command: str) -> None:
+    result = CliRunner().invoke(app, command.split())
+    assert result.exit_code == 2
+    assert "--target" in result.output
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["environment", "config", "check", "plan --target dev", "dashboard", "world list", "play tui"],
+)
+def test_old_names_are_gone(command: str) -> None:
+    assert CliRunner().invoke(app, command.split()).exit_code == 2
+
+
+def test_a_protected_environment_never_waits_for_an_answer_nobody_can_give() -> None:
+    with pytest.raises(ConfigError) as error:
+        CliRunner().invoke(app, ["deploy", "world", "-t", "prod"], catch_exceptions=False)
+    assert "--confirm prod" in error.value.hint
+
+
+def test_env_lists_every_environment() -> None:
+    result = CliRunner().invoke(app, ["env"])
+    assert result.exit_code == 0
+    assert all(name in result.output for name in ("local", "dev", "prod", "pipecat-cloud"))

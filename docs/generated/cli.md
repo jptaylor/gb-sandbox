@@ -15,23 +15,17 @@ $ gb [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `setup`: Create an environment&#x27;s secrets file.
-* `up`: Build and start the game and its docs in...
+* `up`: Build and start the game and its docs, in...
 * `down`: Stop the game and its docs.
 * `watch`: Run one part from source and restart it...
 * `play`: Start a client on this machine, connected...
-* `environment`: List the environments and where each part...
-* `env`: List the environments and where each part...
-* `config`: Show every setting, its value and where...
-* `check`: Check an environment is ready: its...
 * `status`: Show what is running, its version and its...
-* `logs`: Follow the logs of one part, wherever it...
-* `plan`: Show what a deploy would do, in order,...
+* `logs`: Follow the logs, wherever the parts run.
+* `tui`: Watch an environment live.
 * `deploy`: Deploy one or more parts at the versions...
 * `rollback`: Put back the version of one part that ran...
-* `dashboard`: Open the live operator dashboard.
 * `call`: Send any single admin command or query.
-* `account`: Manage player and operator accounts.
-* `world`: Create and list game worlds.
+* `env`: List the environments, or look at one.
 * `db`: Migrate, back up, restore or reset the...
 
 ## `gb setup`
@@ -51,8 +45,9 @@ $ gb setup [OPTIONS]
 
 ## `gb up`
 
-Build and start the game and its docs in Docker. Name parts to start only those. Only the
-docs work today.
+Build and start the game and its docs, in the background. Only the docs work today.
+
+Name parts to start only those. Parts that already run are left alone.
 
 **Usage**:
 
@@ -66,6 +61,7 @@ $ gb up [OPTIONS] [[PART]...]...
 
 **Options**:
 
+* `-a, --attach`: Stay here and show the logs. Ctrl+C stops it all.
 * `--help`: Show this message and exit.
 
 ## `gb down`
@@ -112,69 +108,7 @@ $ gb play [OPTIONS] [client]
 
 **Arguments**:
 
-* `client <tui|web>`: Which client.  [default: tui]
-
-**Options**:
-
-* `-t, --target NAME`: Environment to act on.  [default: local]
-* `--help`: Show this message and exit.
-
-## `gb environment`
-
-List the environments and where each part runs. Short form: env. Works today.
-
-**Usage**:
-
-```console
-$ gb environment [OPTIONS]
-```
-
-**Options**:
-
-* `--help`: Show this message and exit.
-
-## `gb env`
-
-List the environments and where each part runs. Short form: env. Works today.
-
-**Usage**:
-
-```console
-$ gb env [OPTIONS]
-```
-
-**Options**:
-
-* `--help`: Show this message and exit.
-
-## `gb config`
-
-Show every setting, its value and where the value came from. Works today.
-
-**Usage**:
-
-```console
-$ gb config [OPTIONS] [[PART]...]...
-```
-
-**Arguments**:
-
-* `[PART]... <list[str]>`: Any of world, api, voice, text.
-
-**Options**:
-
-* `-t, --target NAME`: Environment to act on.  [default: local]
-* `--help`: Show this message and exit.
-
-## `gb check`
-
-Check an environment is ready: its settings and secrets. Doesn&#x27;t reach the hosts yet.
-
-**Usage**:
-
-```console
-$ gb check [OPTIONS]
-```
+* `client <terminal|web>`: Which client.  [default: terminal]
 
 **Options**:
 
@@ -198,40 +132,38 @@ $ gb status [OPTIONS]
 
 ## `gb logs`
 
-Follow the logs of one part, wherever it runs.
+Follow the logs, wherever the parts run. Only the docs work today.
+
+Ctrl+C stops looking, and leaves everything running.
 
 **Usage**:
 
 ```console
-$ gb logs [OPTIONS] {part}
+$ gb logs [OPTIONS] [[PART]...]...
 ```
 
 **Arguments**:
 
-* `part <str>`: One of world, api, voice, text.  [required]
+* `[PART]... <list[str]>`: Any of world, api, voice, text, or docs.
 
 **Options**:
 
 * `-t, --target NAME`: Environment to act on.  [default: local]
 * `--help`: Show this message and exit.
 
-## `gb plan`
+## `gb tui`
 
-Show what a deploy would do, in order, without doing it.
+Watch an environment live. Asks which one unless you pass --target.
 
 **Usage**:
 
 ```console
-$ gb plan [OPTIONS] [[PART]...]...
+$ gb tui [OPTIONS]
 ```
-
-**Arguments**:
-
-* `[PART]... <list[str]>`: Any of world, api, voice, text.
 
 **Options**:
 
-* `-t, --target NAME`: Environment to act on.  [default: local]
+* `-t, --target NAME`: Environment to watch.
 * `--help`: Show this message and exit.
 
 ## `gb deploy`
@@ -250,8 +182,9 @@ $ gb deploy [OPTIONS] [[PART]...]...
 
 **Options**:
 
+* `-t, --target NAME`: Environment to deploy to.  [required]
 * `--all`: Deploy every part.
-* `-t, --target NAME`: Environment to act on.  [default: local]
+* `--dry-run`: Show what it would do, in order, without doing it.
 * `--confirm NAME`: Confirm by naming the target, for scripts.
 * `--help`: Show this message and exit.
 
@@ -271,23 +204,8 @@ $ gb rollback [OPTIONS] {part}
 
 **Options**:
 
-* `-t, --target NAME`: Environment to act on.  [default: local]
+* `-t, --target NAME`: Environment to deploy to.  [required]
 * `--confirm NAME`: Confirm by naming the target, for scripts.
-* `--help`: Show this message and exit.
-
-## `gb dashboard`
-
-Open the live operator dashboard.
-
-**Usage**:
-
-```console
-$ gb dashboard [OPTIONS]
-```
-
-**Options**:
-
-* `-t, --target NAME`: Environment to act on.  [default: local]
 * `--help`: Show this message and exit.
 
 ## `gb call`
@@ -311,14 +229,14 @@ $ gb call [OPTIONS] {name} [[JSON]]
 * `--confirm NAME`: Confirm by naming the target, for scripts.
 * `--help`: Show this message and exit.
 
-## `gb account`
+## `gb env`
 
-Manage player and operator accounts.
+List the environments, or look at one. Works today.
 
 **Usage**:
 
 ```console
-$ gb account [OPTIONS] COMMAND [ARGS]...
+$ gb env [OPTIONS] COMMAND [ARGS]...
 ```
 
 **Options**:
@@ -327,99 +245,41 @@ $ gb account [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `list`: List accounts.
-* `set`: Make an account an admin or a player, ban...
+* `show`: Show every setting, its value and where...
+* `check`: Check an environment is ready: its...
 
-### `gb account list`
+### `gb env show`
 
-List accounts.
-
-**Usage**:
-
-```console
-$ gb account list [OPTIONS]
-```
-
-**Options**:
-
-* `-t, --target NAME`: Environment to act on.  [default: local]
-* `--help`: Show this message and exit.
-
-### `gb account set`
-
-Make an account an admin or a player, ban or unban it, or sign it out everywhere.
+Show every setting, its value and where the value came from. Works today.
 
 **Usage**:
 
 ```console
-$ gb account set [OPTIONS] {action} {user}
+$ gb env show [OPTIONS] [[PART]...]...
 ```
 
 **Arguments**:
 
-* `action <admin|player|banned|unbanned|signed-out>`: What the account should become.  [required]
-* `user <str>`: The account ID.  [required]
-
-**Options**:
-
-* `-t, --target NAME`: Environment to act on.  [default: local]
-* `--confirm NAME`: Confirm by naming the target, for scripts.
-* `--help`: Show this message and exit.
-
-## `gb world`
-
-Create and list game worlds.
-
-**Usage**:
-
-```console
-$ gb world [OPTIONS] COMMAND [ARGS]...
-```
-
-**Options**:
-
-* `--help`: Show this message and exit.
-
-**Commands**:
-
-* `list`: List the worlds on a server.
-* `create`: Generate a new world.
-
-### `gb world list`
-
-List the worlds on a server.
-
-**Usage**:
-
-```console
-$ gb world list [OPTIONS]
-```
+* `[PART]... <list[str]>`: Any of world, api, voice, text.
 
 **Options**:
 
 * `-t, --target NAME`: Environment to act on.  [default: local]
 * `--help`: Show this message and exit.
 
-### `gb world create`
+### `gb env check`
 
-Generate a new world.
+Check an environment is ready: its settings and secrets. Doesn&#x27;t reach the hosts yet.
 
 **Usage**:
 
 ```console
-$ gb world create [OPTIONS] {name}
+$ gb env check [OPTIONS]
 ```
-
-**Arguments**:
-
-* `name <str>`: [required]
 
 **Options**:
 
-* `--seed <int>`: The same seed gives the same map.  [default: 42]
-* `--sectors <int range>`: Size of the map.  [default: 5000; x&gt;=1]
 * `-t, --target NAME`: Environment to act on.  [default: local]
-* `--confirm NAME`: Confirm by naming the target, for scripts.
 * `--help`: Show this message and exit.
 
 ## `gb db`

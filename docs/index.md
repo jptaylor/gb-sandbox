@@ -4,7 +4,7 @@ Set up Gradient Bang on your machine.
 
 > [!WARNING] Early days
 > The docs work today, and so do the commands that set up and check an environment. The game isn't built yet, so
-> the commands that run it only print what they would do.
+> the commands that run it only print what they would do, then fail.
 
 ## Install
 
@@ -32,11 +32,11 @@ This needs no keys. The site is at `http://localhost:5180`, and reloads when you
 
 ```bash
 gb setup
-gb check
+gb env check
 ```
 
 `gb setup` creates `deploy/.env.local`, which Git ignores. It makes the secrets it can and lists the keys to fill in,
-from [OpenAI](https://platform.openai.com/api-keys) and [Deepgram](https://console.deepgram.com). `gb check` says
+from [OpenAI](https://platform.openai.com/api-keys) and [Deepgram](https://console.deepgram.com). `gb env check` says
 whether anything is missing.
 
 ## Play
@@ -46,8 +46,11 @@ gb up
 gb play
 ```
 
-`gb up` starts the game in Docker, with these docs beside it. `gb play` opens the terminal client. `gb down` stops
-everything and keeps your data.
+`gb up` starts the game in Docker, in the background, with these docs beside it. `gb play` opens the terminal client.
+`gb down` stops everything and keeps your data.
+
+To keep the game in your terminal instead, use `gb up --attach`. It shows the logs, Ctrl+C stops everything, and `d`
+leaves it running. `gb logs` only shows the logs, so Ctrl+C there stops nothing.
 
 ## Change something
 

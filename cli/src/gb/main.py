@@ -4,7 +4,7 @@ It is for running the game and its docs. Tools for changing the code are set up 
 pyproject.toml.
 
 Choosing and checking an environment work, and so do the docs. Running, deploying and operating the
-game are stubs that say what they would do.
+game are stubs that say what they would do, then fail.
 """
 
 import json
@@ -15,12 +15,23 @@ from typing import Annotated, Literal
 import typer
 from rich.table import Table
 
-from gb import checkout, compose, env_files
+from gb import attached, checkout, compose, env_files
 from gb.databases import DATABASES, SETTINGS, migrating
 from gb.databases.base import Database
 from gb.environments import OWN, PARTS, Config, ConfigError, Environment, Part
 from gb.hosts import HOSTS
-from gb.output import heading, out, problem, stub, would
+from gb.output import (
+    Steps,
+    banner,
+    commands,
+    heading,
+    mark,
+    out,
+    problem,
+    stub,
+    title,
+    would,
+)
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -28,8 +39,7 @@ app = typer.Typer(
     pretty_exceptions_enable=False,  # a traceback could print secrets
     help="Set up, deploy and run Gradient Bang. Commands act on local unless you pass --target.",
 )
-account = typer.Typer(no_args_is_help=True, help="Manage player and operator accounts.")
-world = typer.Typer(no_args_is_help=True, help="Create and list game worlds.")
+environments = typer.Typer(help="List the environments, or look at one. Works today.")
 db = typer.Typer(no_args_is_help=True, help="Migrate, back up, restore or reset the databases.")
 
 RUN = "Run it on this machine"
@@ -37,12 +47,14 @@ ENV = "Look at an environment"
 SHIP = "Deploy"
 GAME = "Operate the game"
 
-app.add_typer(account, name="account", rich_help_panel=GAME)
-app.add_typer(world, name="world", rich_help_panel=GAME)
+app.add_typer(environments, name="env", rich_help_panel=ENV)
 app.add_typer(db, name="db", rich_help_panel=GAME)
 
 Target = Annotated[
     str, typer.Option("--target", "-t", metavar="NAME", help="Environment to act on.")
+]
+Remote = Annotated[
+    str, typer.Option("--target", "-t", metavar="NAME", help="Environment to deploy to.")
 ]
 Confirm = Annotated[
     str | None,
@@ -91,18 +103,20 @@ def setup(target: Target = "local") -> None:
     """Create an environment's secrets file. Works today."""
     config = Config()
     env = config.environment(target)
+    banner()
     heading(env, "setup")
     path = env_files.show(env_files.path_for(target))
     generated, empty = env_files.create(target, config.secrets_for(target))
-    out.print(
-        f"  generated {len(generated)} secrets in {path}"
-        if generated
-        else f"  {path} is up to date"
+    mark(
+        "done",
+        f"{len(generated)} secrets generated in {path}" if generated else f"{path} is up to date",
     )
     for name in empty:
-        out.print(f"  fill in {name} (used by {', '.join(config.secrets[name].readers)})")
+        mark("needs you", f"Fill in {name}, used by {', '.join(config.secrets[name].readers)}")
     if generated and target != "local":
-        out.print("  back this file up in a password manager. It is the only copy")
+        mark("needs you", "Back this file up in a password manager. It is the only copy")
+    check_it = "gb env check" + ("" if target == "local" else f" --target {target}")
+    commands([(check_it, "See whether anything is missing")])
 
 
 @app.command(rich_help_panel=RUN)
@@ -111,16 +125,40 @@ def up(
         list[str] | None,
         typer.Argument(metavar="[PART]...", help=f"Any of {', '.join(PARTS)}, or docs."),
     ] = None,
+    attach: Annotated[
+        bool,
+        typer.Option("--attach", "-a", help="Stay here and show the logs. Ctrl+C stops it all."),
+    ] = False,
 ) -> None:
-    """Build and start the game and its docs in Docker. Name parts to start only those. Only the
-    docs work today."""
+    """Build and start the game and its docs, in the background. Only the docs work today.
+
+    Name parts to start only those. Parts that already run are left alone."""
+    banner()
     wanted = parts or [*PARTS, compose.DOCS]
     if game := [part for part in wanted if part != compose.DOCS]:
         _up_game(game if parts else [])
-    if compose.DOCS in wanted:
-        out.print(f"  docs are at {compose.start_docs()}")
-    if game:
-        stub("the game")
+        stub("the game" if compose.DOCS in wanted else "")
+        out.print()
+    else:
+        title("local", "up docs")
+    if attach:
+        attached.run([compose.DOCS], _start_docs)
+    else:
+        _start_docs()
+        commands([(f"gb logs {compose.DOCS}", "Follow the logs"), ("gb down", "Stop everything")])
+
+
+def _start_docs() -> None:
+    with Steps("Build the docs", "Start the docs") as steps:
+        with steps.run("Build the docs") as step:
+            compose.build(compose.DOCS, lambda line: setattr(step, "note", line))
+            step.note = ""
+        with steps.run("Start the docs") as step:
+            step.note = "waiting until they answer"
+            docs, untouched = compose.start(compose.DOCS)
+            step.note = (
+                f"{'already running' if untouched else 'ready'} at http://localhost:{docs.port}"
+            )
 
 
 def _up_game(parts: list[str]) -> None:
@@ -143,11 +181,9 @@ def _up_game(parts: list[str]) -> None:
 @app.command(rich_help_panel=RUN)
 def down() -> None:
     """Stop the game and its docs. Data is kept. Only the docs work today."""
-    env = Config().environment("local")
-    heading(env, "down")
-    would(["stop every container", "keep the database"])
-    compose.stop()
-    out.print("  the docs are stopped")
+    title("local", "down")
+    with Steps("Stop the docs") as steps, steps.run("Stop the docs"):
+        compose.down()
     stub("the game")
 
 
@@ -170,17 +206,19 @@ def watch(part: Annotated[str, typer.Argument(help=f"One of {', '.join(PARTS)}."
 
 @app.command(rich_help_panel=RUN)
 def play(
-    client: Annotated[Literal["tui", "web"], typer.Argument(help="Which client.")] = "tui",
+    client: Annotated[
+        Literal["terminal", "web"], typer.Argument(help="Which client.")
+    ] = "terminal",
     target: Target = "local",
 ) -> None:
     """Start a client on this machine, connected to any environment."""
     env = Config().environment(target)
-    if client == "tui" and "text" not in env.parts:
+    if client == "terminal" and "text" not in env.parts:
         raise ConfigError(
             "The terminal client only plays on local.",
             hint=f"Use gb play web --target {target}, or leave out --target.",
         )
-    [api, _] = env.pick(["api", "text" if client == "tui" else "voice"])
+    [api, _] = env.pick(["api", "text" if client == "terminal" else "voice"])
     heading(env, f"play {client}")
     would([f"start the {client} client", f"connect it to {api.url}"])
     stub()
@@ -189,10 +227,11 @@ def play(
 # ------------------------------------------------------------------ look at an environment
 
 
-@app.command("env", hidden=True)
-@app.command(rich_help_panel=ENV)
-def environment() -> None:
-    """List the environments and where each part runs. Short form: env. Works today."""
+@environments.callback(invoke_without_command=True)
+def env_list(context: typer.Context) -> None:
+    """List the environments and where each part runs, or look at one. Works today."""
+    if context.invoked_subcommand:
+        return
     config = Config()
     table = Table("part", box=None, pad_edge=False, header_style="bold")
     columns: list[list[str]] = []
@@ -218,8 +257,8 @@ def environment() -> None:
         raise typer.Exit(1)
 
 
-@app.command("config", rich_help_panel=ENV)
-def show_config(parts: Parts = None, target: Target = "local") -> None:
+@environments.command("show")
+def env_show(parts: Parts = None, target: Target = "local") -> None:
     """Show every setting, its value and where the value came from. Works today."""
     config = Config()
     env = config.environment(target)
@@ -229,7 +268,7 @@ def show_config(parts: Parts = None, target: Target = "local") -> None:
         note = None
     except ConfigError as error:
         held, note = {}, error
-    heading(env, "config")
+    heading(env, "env show")
     for part in chosen:
         table = Table(box=None, pad_edge=False, show_header=False, title_justify="left")
         table.add_column(no_wrap=True)
@@ -243,7 +282,9 @@ def show_config(parts: Parts = None, target: Target = "local") -> None:
             table.add_row("  " + name, state, "[dim]secret[/]")
         if part.name in SETTINGS:
             table.add_row("  " + SETTINGS[part.name], "[dim]hidden[/]", f"{env.database} database")
-        out.print(f"\n[bold]{part.name}[/] on {part.host} {part.version or ''}".rstrip())
+        if part is not chosen[0]:
+            out.print()
+        out.print(f"[bold]{part.name}[/] on {part.host} {part.version or ''}".rstrip())
         out.print(table)
     if own := [s.name for s in config.secrets_for(target).values() if OWN in s.readers]:
         table = Table(box=None, pad_edge=False, show_header=False)
@@ -258,18 +299,18 @@ def show_config(parts: Parts = None, target: Target = "local") -> None:
         problem(note)
 
 
-@app.command(rich_help_panel=ENV)
-def check(target: Target = "local") -> None:
+@environments.command("check")
+def env_check(target: Target = "local") -> None:
     """Check an environment is ready: its settings and secrets. Doesn't reach the hosts yet."""
     config = Config()
     env = config.environment(target)
-    heading(env, "check")
-    out.print("  [green]ok[/] deploy/environments.yaml")
+    heading(env, "env check")
+    mark("done", "deploy/environments.yaml")
     values = env_files.load(target, env.parts.values(), config.secrets_for(target), own=True)
-    out.print(f"  [green]ok[/] {env_files.show(env_files.path_for(target))}")
+    mark("done", env_files.show(env_files.path_for(target)))
     for part in env.parts.values():
         count = len(env_files.variables(env, part, values))
-        out.print(f"  [green]ok[/] {part.name} would start with {count} variables")
+        mark("done", f"{part.name} would start with {count} variables")
     would(dict.fromkeys(step for p in env.parts.values() for step in HOSTS[p.host].check(p)))
     if env.database:
         would(database(env).check)
@@ -287,14 +328,41 @@ def status(target: Target = "local") -> None:
 
 @app.command(rich_help_panel=ENV)
 def logs(
-    part: Annotated[str, typer.Argument(help=f"One of {', '.join(PARTS)}.")],
+    parts: Annotated[
+        list[str] | None,
+        typer.Argument(metavar="[PART]...", help=f"Any of {', '.join(PARTS)}, or docs."),
+    ] = None,
     target: Target = "local",
 ) -> None:
-    """Follow the logs of one part, wherever it runs."""
+    """Follow the logs, wherever the parts run. Only the docs work today.
+
+    Ctrl+C stops looking, and leaves everything running."""
     env = Config().environment(target)
-    [chosen] = env.pick([part])
-    heading(env, f"logs {part}")
-    would(HOSTS[chosen.host].logs(chosen))
+    wanted = parts or [*env.parts, *([compose.DOCS] if target == "local" else [])]
+    heading(env, " ".join(["logs", *(parts or [])]))
+    if game := [part for part in wanted if part != compose.DOCS]:
+        for part in env.pick(game):
+            would(HOSTS[part.host].logs(part))
+        stub("the game" if compose.DOCS in wanted else "")
+        out.print()
+    if target != "local":
+        raise ConfigError("The docs run only on local.")
+    attached.follow([compose.DOCS])
+
+
+@app.command(rich_help_panel=ENV)
+def tui(
+    target: Annotated[
+        str | None,
+        typer.Option("--target", "-t", metavar="NAME", help="Environment to watch."),
+    ] = None,
+) -> None:
+    """Watch an environment live. Asks which one unless you pass --target."""
+    if target is None:
+        would(["ask which environment to watch"])
+    else:
+        heading(Config().environment(target), "tui")
+    would(["show the health, logs and events of every part"])
     stub()
 
 
@@ -302,30 +370,29 @@ def logs(
 
 
 @app.command(rich_help_panel=SHIP)
-def plan(parts: Parts = None, target: Target = "local") -> None:
-    """Show what a deploy would do, in order, without doing it."""
-    env = Config().environment(target)
-    _remote(env)
-    heading(env, "plan")
-    for number, part in enumerate(env.pick(parts or []), 1):
-        out.print(f"  {number}. {part.name} {part.version} on {part.host}")
-    would(["skip parts that are already up to date", "check each one fits the world there"])
-    stub()
-
-
-@app.command(rich_help_panel=SHIP)
 def deploy(
+    target: Remote,
     parts: Parts = None,
     everything: Annotated[bool, typer.Option("--all", help="Deploy every part.")] = False,
-    target: Target = "local",
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show what it would do, in order, without doing it.")
+    ] = False,
     confirm_target: Confirm = None,
 ) -> None:
     """Deploy one or more parts at the versions in environments.yaml."""
-    if bool(parts) == everything:
+    if parts and everything:
+        raise ConfigError("Name the parts to deploy or pass --all, not both.")
+    if not (parts or everything or dry_run):
         raise ConfigError("Name the parts to deploy, or pass --all.")
     config = Config()
     env = config.environment(target)
     _remote(env)
+    if dry_run:
+        heading(env, "deploy --dry-run")
+        for part in env.pick(parts or []):
+            would([f"deploy {part.name} {part.version} on {part.host}"])
+        would(["skip parts that are already up to date", "check each one fits the world there"])
+        stub()
     chosen = ready(config, env, parts or [], own=True)
     names = ", ".join(part.name for part in chosen)
     confirm(env, f"deploy {names}", confirm_target)
@@ -334,7 +401,7 @@ def deploy(
     if any(part.name in SETTINGS for part in chosen):
         would(database(env).create)
     for part in chosen:
-        out.print(f"  [bold]{part.name}[/] {part.version} on {part.host}")
+        out.print(f"[bold]{part.name}[/] {part.version} on {part.host}")
         would(HOSTS[part.host].deploy(part))
     stub()
 
@@ -342,7 +409,7 @@ def deploy(
 @app.command(rich_help_panel=SHIP)
 def rollback(
     part: Annotated[str, typer.Argument(help=f"One of {', '.join(PARTS)}.")],
-    target: Target = "local",
+    target: Remote,
     confirm_target: Confirm = None,
 ) -> None:
     """Put back the version of one part that ran before."""
@@ -368,17 +435,6 @@ def _remote(env: Environment) -> None:
 
 
 @app.command(rich_help_panel=GAME)
-def dashboard(target: Target = "local") -> None:
-    """Open the live operator dashboard."""
-    config = Config()
-    env = config.environment(target)
-    ready(config, env, ["world", "api"])
-    heading(env, "dashboard")
-    would(["sign in as an operator", "open the live dashboard"])
-    stub()
-
-
-@app.command(rich_help_panel=GAME)
 def call(
     name: Annotated[str, typer.Argument(help="For example admin.server.stats.")],
     body: Annotated[str, typer.Argument(metavar="[JSON]", help="Its input.")] = "{}",
@@ -393,45 +449,6 @@ def call(
     if not isinstance(value, dict):
         raise ConfigError("The input should be a JSON object, such as '{\"limit\": 5}'.")
     _operate(target, f"call {name}", [f"send {name} to the world server"], confirm_target)
-
-
-@account.command("list")
-def account_list(target: Target = "local") -> None:
-    """List accounts."""
-    _operate(target, "account list", ["list accounts"], reads=True)
-
-
-@account.command("set")
-def account_set(
-    action: Annotated[
-        Literal["admin", "player", "banned", "unbanned", "signed-out"],
-        typer.Argument(help="What the account should become."),
-    ],
-    user: Annotated[str, typer.Argument(help="The account ID.")],
-    target: Target = "local",
-    confirm_target: Confirm = None,
-) -> None:
-    """Make an account an admin or a player, ban or unban it, or sign it out everywhere."""
-    _operate(target, f"account set {action}", [f"make {user} {action}"], confirm_target)
-
-
-@world.command("list")
-def world_list(target: Target = "local") -> None:
-    """List the worlds on a server."""
-    _operate(target, "world list", ["list worlds"], reads=True)
-
-
-@world.command("create")
-def world_create(
-    name: str,
-    seed: Annotated[int, typer.Option(help="The same seed gives the same map.")] = 42,
-    sectors: Annotated[int, typer.Option(min=1, help="Size of the map.")] = 5000,
-    target: Target = "local",
-    confirm_target: Confirm = None,
-) -> None:
-    """Generate a new world."""
-    steps = [f'generate "{name}" with {sectors} sectors from seed {seed}']
-    _operate(target, "world create", steps, confirm_target)
 
 
 @db.command("migrate")
@@ -505,6 +522,8 @@ def _operate(
 def main() -> None:
     try:
         checkout.hand_over()
+        if sys.argv[1:] in ([], ["--help"]):
+            banner()
         app()
     except ConfigError as error:
         problem(error)

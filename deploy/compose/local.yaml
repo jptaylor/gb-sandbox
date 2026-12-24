@@ -4,6 +4,7 @@ name: gradient-bang
 services:
   docs:
     build: ../../docs
+    init: true # so that it stops when asked, rather than being killed 10 seconds later
     command: node_modules/.bin/vitepress dev docs --host 0.0.0.0 --port 5180
     ports: ["127.0.0.1:5180:5180"] # only this machine can open it
     # Mount only what the pages use. The dev server can serve any file it can see, so never mount

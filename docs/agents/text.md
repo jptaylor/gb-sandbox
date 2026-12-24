@@ -44,7 +44,7 @@ The API starts it with a play token. It also gets the [task limits](/agents/task
 | `OPENAI_API_KEY` | The language model |
 | `GB_GATEWAY_TOKEN` | Connecting to the world server |
 
-`gb config text` shows every value.
+`gb env show text` shows every value.
 
 ## TODO
 

@@ -35,9 +35,9 @@ gb setup
 This creates `deploy/.env.local`, makes the secrets it can, and lists the ones to fill in. To see the result:
 
 ```bash
-gb check          # is anything missing?
-gb config voice   # every value voice gets, and where it came from
-gb environment    # every environment, and where each part runs
+gb env check        # is anything missing?
+gb env show voice   # every value voice gets, and where it came from
+gb env              # every environment, and where each part runs
 ```
 
 Secrets are never printed. Add `--target dev` to act on another environment.

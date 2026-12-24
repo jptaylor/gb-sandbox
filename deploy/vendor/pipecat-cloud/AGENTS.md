@@ -25,7 +25,7 @@ Runs the voice agent on `dev` and `prod`, one agent for each session. Read `../A
 4. Run `gb setup --target <name>`, which leaves `PIPECAT_CLOUD_API_KEY` empty.
 5. Ask the user to create a public key in the dashboard and paste it into `deploy/.env.<name>` themselves. Don't run
    `pipecat cloud organizations keys`, because it prints keys in full.
-6. Run `gb check --target <name>`. It fails until every other secret is filled in too, and it can't connect yet.
+6. Run `gb env check --target <name>`. It fails until every other secret is filled in too, and it can't connect yet.
 
 Daily needs no key of its own: Pipecat Cloud comes with one.
 
