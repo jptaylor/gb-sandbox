@@ -44,7 +44,7 @@ A **part** deploys on its own. Everything else is code the parts use, or tools f
 | `packages/sdk` | Python library for the game, partly generated from the protocol | `protocol` |
 | `cli` | `gb`, the command that sets up, deploys and operates all of it | `sdk` |
 | `deploy` | `environments.yaml`, secrets files, Compose, database and release files | |
-| `tests` | Tests that need several parts running. A part's own tests live with it | `sdk` |
+| `tests` | Tests that need several parts running. They start the parts instead of importing them. A part's own tests live with it | `sdk` |
 | `docs` | Long reference, such as every world command and agent tool | `protocol` |
 | `design` | Design files | |
 | `plans` | Work that is planned or under way, one short file each. Git ignores them for now | |
@@ -127,7 +127,7 @@ world server then needs a `wss://` address.
 | A `gb` command | `cli/src/gb/main.py` |
 | A check or a Git hook | `.config/lefthook.yml` |
 | A folder, or what one uses | The table above |
-| A part | Its folder and `AGENTS.md`, `PARTS` in `cli/src/gb/environments.py`, `deploy/environments.yaml`, its lint and tests in `.config/lefthook.yml`, the table above |
+| A part | Its folder and `AGENTS.md`, `PARTS` in `cli/src/gb/environments.py`, the hosts that can run it, `deploy/environments.yaml`, its lint and tests in `.config/lefthook.yml`, the table above |
 
 ## Keeping this guide true
 

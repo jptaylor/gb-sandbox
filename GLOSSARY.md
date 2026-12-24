@@ -78,7 +78,7 @@ _Avoid_ are older or looser names for the same thing.
 - **Tier**: how much a policy pays. Basic, Standard or Extended.
 - **Premium**: what a policy costs.
 - **Excess**: what is held back from a payout.
-- **Claim**: a policy's payout, made to the bank. For ships, say ship claim.
+- **Claim**: a policy's payout, made to the bank. For a corp ship reserved for one member, say ship claim.
 
 ## Trade and money
 

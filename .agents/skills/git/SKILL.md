@@ -61,9 +61,9 @@ tests and loosened rules are never the fix.
 ## Merge
 
 Merge only a pull request that is open, green, aimed at `main` and free of conflicts, and only while the
-last run on `main` passed: `gh run list --branch main --limit 1`. This project's settings stop agents from
-merging, so give the user the link and ask them to press **Merge pull request**. Then watch the full run on
-`main`.
+last run on `main` passed: `gh run list --branch main --limit 1`. Merge only when the user asks, with
+`gh pr merge <number> --merge --match-head-commit <commit>`. They approve the prompt. Then watch the full run
+on `main`.
 
 If that run fails, fixing `main` comes before anything else. Fix it on a new branch, which is then the only
 pull request that may merge.

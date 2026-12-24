@@ -53,8 +53,8 @@ copying it: to `agents/shared` for agents, `packages/sdk` for Python that talks 
 
 **Game state changes only through commands,** for operators too. Use `gb call`, not the database.
 
-**`gb` is only for running the game:** setting up, checking, deploying and operating an environment. For
-linting, tests, hooks and releases, use a standard tool and set it up in the root `pyproject.toml` or
+**`gb` is only for running the game:** setting up, checking, deploying and operating an environment, and
+running a part from source. For linting, tests, hooks and releases, use a standard tool and set it up in the root `pyproject.toml` or
 `.config/lefthook.yml`. Don't write our own.
 
 - Look for: a `gb` command that only makes sense to someone editing this repository, or a script that does

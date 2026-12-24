@@ -10,7 +10,16 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
+.turbo/
+coverage/
+storybook-static/
+*.tsbuildinfo
+.neon
+.scratch/
 .DS_Store
+
+# Licensed fonts. We may use them, but not publish them.
+*.woff2
 
 # Plans stay on this machine for now, because the repository is public.
 plans/*
